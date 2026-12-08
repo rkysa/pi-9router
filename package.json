@@ -1,6 +1,6 @@
 {
-  "name": "pi-9router",
-  "version": "0.2.0",
+  "name": "@ranalubis/pi-9router",
+  "version": "0.3.0",
   "description": "Register 9router (an OpenAI-compatible AI routing proxy) as a native provider for pi, with dynamic model discovery.",
   "keywords": [
     "pi-package",
@@ -10,6 +10,18 @@
     "openai-proxy"
   ],
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/bejorock/pi-9router.git"
+  },
+  "homepage": "https://github.com/bejorock/pi-9router#readme",
+  "bugs": {
+    "url": "https://github.com/bejorock/pi-9router/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
   "author": "Rana Lubis <rana.lubis@gmail.com>",
   "type": "module",
   "main": "./src/index.ts",

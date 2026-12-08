@@ -6,7 +6,7 @@ Built on pi's native provider primitives, with web search/fetch tools and a `/9r
 
 ## Compatibility
 
-Verified against **pi 1.5.2** (`@earendil-works/pi-coding-agent` / `pi-ai`) and **9router 0.5.119**. The configuration command and wire behavior have also been tested on Pi 1.8.0. Pi dependencies (including `pi-tui`) are host-provided peers; no separate runtime dependency installation is needed for managed git installs.
+Verified against **pi 1.5.2** (`@earendil-works/pi-coding-agent` / `pi-ai`) and **9router 0.5.119**. The configuration command and wire behavior have also been tested on Pi 1.8.0. Pi dependencies (including `pi-tui`) are host-provided peers; no separate runtime dependency installation is needed for managed npm or git installs.
 
 ## Features
 
@@ -21,13 +21,12 @@ Verified against **pi 1.5.2** (`@earendil-works/pi-coding-agent` / `pi-ai`) and 
 ## Install
 
 ```bash
-# From git
-pi install git:github.com/bejorock/pi-9router
-
-# Local / development
-git clone https://github.com/bejorock/pi-9router
-pi install /path/to/pi-9router
+pi install npm:@ranalubis/pi-9router
 ```
+
+Use the **`@ranalubis`** scope: the unscoped npm package `pi-9router` is a different project. In Pi the provider is still **`9router`**. Run `/reload` in an open session, then `/9router-config` to see the settings.
+
+Prefer git? Use `pi install git:github.com/bejorock/pi-9router`. For local development, clone this repository and run `pi install /path/to/pi-9router`. Choose just one install source. If switching from git or a local checkout, use `pi list` to find the old source and `pi remove <old-source>` before installing from npm. Your 9router settings and credentials do not need to change.
 
 ## Configure
 

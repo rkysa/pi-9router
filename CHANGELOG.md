@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 - 2026-12-08
+
+- First npm release of this project under `@ranalubis/pi-9router`. Install with `pi install npm:@ranalubis/pi-9router`. The provider ID stays `9router`; existing settings and credentials still work.
 
 - Add `/9router-config` with a Factorio-style framed settings panel, inline searchable editors, and `status`, `set`, and `help`. Enable optional tool arguments by default for all routed Codex (`cx/*`) and OpenAI (`openai/*`) models. Show family defaults and exact model/alias exceptions separately. Existing saved rules and explicit Pi `models.json` compat are honored; direct providers are unchanged.
 - Allow the AG prompt workaround, first-content timeout, repetition guard, and web-provider fallback to be configured independently. Show Pi’s retry policy read-only. Store preferences separately from credentials and apply changes on the next request without a reload.
-
 - Add a 240-second first-content deadline to 9router chat requests, including requests waiting for headers or receiving only keep-alives/empty events. Cancel only that request and immediately surface a distinct retryable error without waiting for adapter shutdown; ignore late events and preserve user cancellation.
 - Add exact-boundary virtual-timer tests and accelerated actual-pi retry tests for silent requests, keep-alives, disabled/exhausted retries, content disarming, and workflow-style watchdog completion/reset.
 - Generalize the request-only stream guard to all tool arguments, answer text, and exposed reasoning, with independent state per content block/channel. Detect sustained exact prose cycles and literal/JSON-escaped U+200B/U+200C cycles without tool-name, JSON-order, or quoted-content exemptions.
