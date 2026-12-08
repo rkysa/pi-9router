@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Add `/9router-config`, a user settings panel with `status`, `set`, and `help`. Enable the optional-tool-field fix by default for the live-verified routed Codex model `cx/gpt-6.2-astra`, with opt-in family/alias rules and explicit `models.json` compat taking precedence. Other providers are unchanged.
+- Add `/9router-config` with a Factorio-style framed settings panel, inline searchable editors, and `status`, `set`, and `help`. Enable optional tool arguments by default for all routed Codex (`cx/*`) and OpenAI (`openai/*`) models. Show family defaults and exact model/alias exceptions separately. Existing saved rules and explicit Pi `models.json` compat are honored; direct providers are unchanged.
 - Allow the AG prompt workaround, first-content timeout, repetition guard, and web-provider fallback to be configured independently. Show Pi’s retry policy read-only. Store preferences separately from credentials and apply changes on the next request without a reload.
 
 - Add a 240-second first-content deadline to 9router chat requests, including requests waiting for headers or receiving only keep-alives/empty events. Cancel only that request and immediately surface a distinct retryable error without waiting for adapter shutdown; ignore late events and preserve user cancellation.

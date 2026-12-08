@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { RpcClient } from "@earendil-works/pi-coding-agent";
-import { verifiedModel } from "../../src/settings.ts";
+
+const codex = "cx/gpt-6.2-sol", openai = "openai/gpt-5.4-mini";
 
 interface Wire { model: string; tools: { function: { name: string; strict?: boolean; parameters: { required: string[] } } }[]; messages: {role: string; content: unknown}[] }
 for (const native of [true, false]) {
@@ -24,14 +25,14 @@ for (const native of [true, false]) {
     try {
       await new Promise<void>(go => server.listen(0, "127.0.0.1", go)); const addr = server.address(); assert.ok(addr && typeof addr !== "string");
       const baseUrl = `http://127.0.0.1:${addr.port}/v1`;
-      const models = [verifiedModel, "cx/other", "openai/probe", "ag/probe", "my-alias", "cx/manual-on", "cx/manual-off"].map(id => ({ id, name: id, api: "openai-completions", contextWindow: 128000, maxTokens: 4096, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }));
+      const models = [codex, "cx/other", openai, "ag/probe", "my-alias", "cx/manual-on", "cx/manual-off"].map(id => ({ id, name: id, api: "openai-completions", contextWindow: 128000, maxTokens: 4096, reasoning: false, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } }));
       const config = JSON.stringify({ providers: { "9router": { baseUrl, models, modelOverrides: { "cx/manual-off": { compat: { supportsStrictMode: false } }, "cx/manual-on": { compat: { supportsStrictMode: true } } } }, other: { baseUrl, apiKey: "dummy", models } } });
       await writeFile(join(dir, "models.json"), config);
       await writeFile(join(dir, "settings.json"), JSON.stringify({ retry: { enabled: false, provider: { maxRetries: 0 } }, packages: [] }));
       if (native) await writeFile(join(dir, "models-store.json"), JSON.stringify({ "9router": { checkedAt: Date.now(), models: models.map(m => ({ ...m, provider: "9router", baseUrl })) } }));
       const probe = join(dir, "probe.ts");
       await writeFile(probe, `export default function (pi) { for (const name of ["optional_probe", "prefers_strict"]) pi.registerTool({ name, label: name, description: "Optional field probe", parameters: { type: "object", properties: { task: { type: "string" }, extra: { type: "string" } }, required: ["task"] }, ...(name === "prefers_strict" ? { constrainedSampling: { type: "json_schema", strict: "prefer" } } : {}), async execute() { throw Error("Unexpected execution"); } }); }`);
-      client = new RpcClient({ cliPath: process.env.PI_9ROUTER_TEST_CLI ?? resolve("node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"), cwd: dir, env: { PI_CODING_AGENT_DIR: dir, NINE_ROUTER_API_KEY: "dummy" }, provider: "9router", model: verifiedModel,
+      client = new RpcClient({ cliPath: process.env.PI_9ROUTER_TEST_CLI ?? resolve("node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js"), cwd: dir, env: { PI_CODING_AGENT_DIR: dir, NINE_ROUTER_API_KEY: "dummy" }, provider: "9router", model: codex,
         args: ["--offline", "--approve", "--no-extensions", "-e", resolve("src/index.ts"), "-e", probe, "--no-session", "--no-mcp", "--no-prompt-templates", "--no-skills", "--no-context-files", "--tools", "optional_probe,prefers_strict", "--thinking", "off"] });
       await client.start(); const rpc = client;
       assert.ok((await rpc.getCommands()).some(entry => entry.name === "9router-config"));
@@ -52,15 +53,19 @@ for (const native of [true, false]) {
         if (native || !strict) assert.equal(optedIn.strict, strict ? true : undefined, "native constrained-sampling semantics preserved");
         return body;
       }
-      await command("status", /On · verified model default/);
-      await wire(verifiedModel, true); await wire("cx/other", false);
+      await command("status", /On · default for cx\/\*/);
+      await wire(codex, true); await wire("cx/other", true); await wire(openai, true);
+      await wire("my-alias", false);
       await command("set tool-fix on cx/*", /Saved/); await wire("cx/other", true); await wire("cx/manual-off", false);
-      await command("status", /Off · Pi model compat \(models.json takes precedence\)/);
-      await command("set tool-fix off cx/*", /Saved/); await wire("cx/manual-on", true); await wire(verifiedModel, false);
-      await command("set tool-fix default cx/*", /Saved/); await wire(verifiedModel, true);
-      await wire("openai/probe", false); await command("set tool-fix on openai/*", /Saved/); await wire("openai/probe", true);
+      await command("status", /Off · set in models\.json/);
+      await command("set tool-fix off cx/*", /Saved/); await wire("cx/manual-on", true); await wire(codex, false); await wire(openai, true);
+      await command("set tool-fix default cx/*", /Saved/); await wire(codex, true);
+      await command("set tool-fix off openai/*", /Saved/); await wire(openai, false);
+      await command(`set tool-fix on ${openai}`, /Saved/); await wire(openai, true);
+      await command(`set tool-fix default ${openai}`, /Saved/); await wire(openai, false);
+      await command("set tool-fix default openai/*", /Saved/); await wire(openai, true);
       await command("set tool-fix on my-alias", /Saved/); await wire("my-alias", true);
-      await wire(verifiedModel, false, "other"); await command("status", /not a 9router/);
+      await wire(codex, false, "other"); await command("status", /This model: Not a routed chat model/);
       const ag = await wire("ag/probe", false); await command("set antigravity-prompt off", /Saved/);
       const unmodified = await wire("ag/probe", false);
       assert.match(String(ag.messages[0].content), /running inside a coding agent harness/); assert.match(String(unmodified.messages[0].content), /running inside pi, a coding agent harness/);
@@ -69,8 +74,8 @@ for (const native of [true, false]) {
         stall = true; const before = bodies.length; const events = await rpc.promptAndWait("Wait for the server.", undefined, 6500); stall = false;
         assert.ok(events.some(e => e.type === "message_end" && e.message.role === "assistant" && e.message.errorMessage?.includes("within 1 second;")));
         assert.equal(bodies.length, before + 1, "Pi retry.enabled=false was respected");
-      } else await command("status", /requires discovered catalog/);
-      await command("set first-content-timeout off", /Saved/); await wire(verifiedModel, true);
+      } else await command("status", /inactive until \/model loads 9router/);
+      await command("set first-content-timeout off", /Saved/); await wire(codex, true);
       assert.equal(await readFile(join(dir, "models.json"), "utf8"), config, "no models.json modifications");
     } finally {
       await client?.stop(); server.closeAllConnections(); await new Promise<void>(go => server.close(() => go())); await rm(dir, { recursive: true, force: true });

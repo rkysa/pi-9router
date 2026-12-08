@@ -1,5 +1,5 @@
 import { stripVTControlCharacters } from "node:util";
-import { defaults, families, isRouterChat, maxTimeoutSeconds, preferences, toolFixFor, validSelector, validTimeout, type RouterSettings, type SelectedModel } from "./settings.ts";
+import { defaults, families, familyToolFix, isRouterChat, maxTimeoutSeconds, preferences, routeFamily, savedToolRule, toolFixFor, validSelector, validTimeout, type RouterSettings, type SelectedModel } from "./settings.ts";
 
 const switches = {
   "antigravity-prompt": "antigravityPrompt",
@@ -9,14 +9,17 @@ const switches = {
 export const help = [
   "/9router-config — open user settings",
   "/9router-config status — explain the current model’s effective settings",
-  "set tool-fix on|off|default [current | cx/* | openai/* | model-id]",
+  "Routed Codex (cx/*) and OpenAI (openai/*) can skip unused tool arguments by default. Direct providers never change.",
+  "set tool-fix on|off|default [current | cx/* | openai/* | exact-model-or-alias]",
+  "Example: /9router-config set tool-fix off current — change just the selected 9router model.",
   `set first-content-timeout <1–${maxTimeoutSeconds}s>|off|default`,
   ...Object.keys(switches).map(key => `set ${key} on|off|default`),
-  "Prefix each set command with /9router-config. Use default to remove your override. Retries follow Pi’s settings.json (retry).",
+  "Prefix each set command with /9router-config. Use default to remove your override. Changes go to 9router-settings.json, not models.json. Retries follow Pi’s settings.json (retry).",
 ].join("\n");
 
+export const cleanText = (text: string) => stripVTControlCharacters(text).replace(/[\p{Cc}\p{Cf}]/gu, "");
 export function modelName(model?: SelectedModel) {
-  return model ? stripVTControlCharacters(`${model.provider}/${model.id}`).replace(/[\p{Cc}\p{Cf}]/gu, "") : "(no model selected)";
+  return model ? cleanText(`${model.provider}/${model.id}`) : "(no model selected)";
 }
 const onOff = (v: boolean) => v ? "On" : "Off";
 const timeoutLabel = (v: number | null) => v === null ? "Off" : `${v} second${v === 1 ? "" : "s"}`;
@@ -56,32 +59,58 @@ export function parseEdit(args: string[], model?: SelectedModel): { describe: st
   return { describe: `${key}: ${value}`, apply(s) { if (value === "default") delete s[field]; else s[field] = value === "on"; } };
 }
 
-export type RowId = "tool-fix" | "scope" | keyof typeof switches | "first-content-timeout" | "retry";
-export interface ConfigRow { id: RowId; section: string; label: string; value: string; help: string }
-export function configRows(settings: RouterSettings, model: SelectedModel | undefined, retry: string, nativeCatalog: boolean): ConfigRow[] {
-  const p = preferences(settings), fix = toolFixFor(settings, model);
-  const origin = (key: keyof typeof defaults) => Object.hasOwn(settings, key) ? "user" : "default";
-  const rules = Object.keys(settings.toolFix ?? {}).length;
-  const routed = isRouterChat(model);
-  const guardScope = !routed ? " · not active here" : !nativeCatalog ? " · requires discovered catalog" : "";
-  return [
-    { section: "Model compatibility", id: "tool-fix", label: "Keep optional tool fields optional", value: `${onOff(fix.enabled)} · ${fix.source}`,
-      help: "Lets Codex omit unused tool arguments. Factorio still validates every call. Explicit Pi model compat always wins." },
-    { section: "Model compatibility", id: "scope", label: "Apply this fix to…", value: rules ? `${rules} user rule${rules === 1 ? "" : "s"}` : "Choose models or routes",
-      help: `Set or remove a rule for the current model, ${families.join(", ")}, or a specific 9router model or alias.` },
-    { section: "Model compatibility", id: "antigravity-prompt", label: "Antigravity prompt workaround", value: `${onOff(p.antigravityPrompt)} · ${origin("antigravityPrompt")} · ag/* only${routed && model.id.startsWith("ag/") ? "" : " · not active here"}`,
-      help: "Adjust only Pi’s default identity and docs on 9router/ag/*. Custom prompts, tools and history are left alone." },
-    { section: "Response recovery", id: "first-content-timeout", label: "Wait for first content", value: `${timeoutLabel(p.firstContentTimeoutSeconds)} · ${origin("firstContentTimeoutSeconds")}${guardScope}`,
-      help: "Time before the first nonempty text, reasoning or tool arguments. Not a deadline between tokens. Keep it below any outer watchdog." },
-    { section: "Response recovery", id: "repetition-guard", label: "Stop repetitive output", value: `${onOff(p.repetitionGuard)} · ${origin("repetitionGuard")}${guardScope}`,
-      help: "Stop sustained exact prose or invisible-character loops in text, reasoning or tool arguments. No extra retry budget." },
-    { section: "Response recovery", id: "retry", label: "Retry after guard stops a request", value: retry,
-      help: "Read-only. Pi owns retries: settings.json → retry.enabled and retry.maxRetries. User cancellation is never retried." },
-    { section: "Web search and fetch", id: "web-fallback", label: "Try next web provider on failure", value: `${onOff(p.webFallback)} · ${origin("webFallback")}`,
-      help: "When off, try only the first discovered 9router web provider. This applies to the web tools regardless of the selected chat model." },
+type Switch = keyof typeof switches;
+type RowId = "tool-fix" | "models" | typeof families[number] | Switch | "first-content-timeout" | "retry";
+type Editor = { kind: "switch"; key: Switch | "tool-fix"; scope?: string; stored?: boolean; inherit: string }
+  | { kind: "duration"; stored?: number | null } | { kind: "models" } | { kind: "info" };
+export interface ConfigRow { id: RowId; section: string; label: string; value: string; help: string; edit: Editor }
+const tools = "Tool calls · skip unused arguments";
+const origin = (v: unknown) => v === undefined ? "default" : "your setting";
+
+export function modelRow(s: RouterSettings, model?: SelectedModel): ConfigRow {
+  const base = { section: tools, id: "tool-fix", label: "This model" } as const;
+  if (!isRouterChat(model)) return { ...base, value: "Not a routed chat model", help: "This fix does not affect direct providers. You can still edit the 9router routes below.", edit: { kind: "info" } };
+  const fix = toolFixFor(s, model), value = `${onOff(fix.enabled)} · ${fix.source}`;
+  if (fix.managedByPi) {
+    return { ...base, value, help: "Read-only here: models.json sets this model’s tool behavior and takes priority over 9router rules.", edit: { kind: "info" } };
+  }
+  const f = routeFamily(model.id);
+  const inherit = `${onOff(familyToolFix(s, f).enabled)} ${f ? `from ${f}` : "for other routes"}`;
+  return { ...base, value, help: "On lets this model skip unused tool arguments. Off leaves Pi’s normal tool request unchanged. Tools still check their inputs.",
+    edit: { kind: "switch", key: "tool-fix", scope: model.id, stored: savedToolRule(s, model.id), inherit } };
+}
+
+export function configRows(s: RouterSettings, model: SelectedModel | undefined, retry: string, nativeCatalog: boolean): ConfigRow[] {
+  const p = preferences(s), routed = isRouterChat(model);
+  const guardScope = !routed ? " · not active here" : !nativeCatalog ? " · inactive until /model loads 9router" : "";
+  const toggle = (section: string, key: Switch, label: string, help: string, scope = ""): ConfigRow => {
+    const field = switches[key];
+    return { section, id: key, label, value: `${onOff(p[field])} · ${origin(s[field])}${scope}`, help,
+      edit: { kind: "switch", key, stored: s[field], inherit: onOff(defaults[field]) } };
+  };
+  const exacts = Object.keys(s.toolFix ?? {}).filter(id => !families.some(f => f === id)).length;
+  return [modelRow(s, model), ...families.map((f): ConfigRow => ({ section: tools, id: f,
+    label: f === "cx/*" ? "Codex (cx/*)" : "OpenAI (openai/*)", value: `${onOff(familyToolFix(s, f).enabled)} · ${origin(savedToolRule(s, f))}`,
+    help: `On lets every 9router/${f} model omit unused tool arguments. A rule for one model wins over this family setting.`,
+    edit: { kind: "switch", key: "tool-fix", scope: f, stored: savedToolRule(s, f), inherit: onOff(familyToolFix({}, f).enabled) } })),
+    { section: tools, id: "models", label: "Model exceptions…", value: exacts ? `${exacts} saved` : "None saved", edit: { kind: "models" },
+      help: "Choose a routed model or enter an alias to turn the fix on or off just for it. Unknown aliases start off." },
+    toggle("Antigravity (ag/*)", "antigravity-prompt", "Adjust Pi’s prompt", "Adjust Pi’s built-in introduction and docs for ag/* only. Custom prompts and chat history stay unchanged.", routed && model.id.startsWith("ag/") ? "" : " · not active here"),
+    { section: "Response recovery", id: "first-content-timeout", label: "Wait for first output", value: `${timeoutLabel(p.firstContentTimeoutSeconds)} · ${origin(s.firstContentTimeoutSeconds)}${guardScope}`,
+      help: "Stop if no text, reasoning or tool arguments arrive in time. Once output starts, this timer stops.", edit: { kind: "duration", stored: s.firstContentTimeoutSeconds } },
+    toggle("Response recovery", "repetition-guard", "Stop repeated output", "Stop a request stuck repeating the same text or invisible characters. Normal repeated words are fine.", guardScope),
+    { section: "Response recovery", id: "retry", label: "Automatic retries", value: retry, edit: { kind: "info" },
+      help: "Read-only: Pi sets the retry limit in settings.json (retry.enabled and retry.maxRetries). Cancelling by hand never retries." },
+    toggle("Web search and fetch", "web-fallback", "Try next provider", "If a 9router web search or fetch fails, try the next web provider. Off tries only the first. Independent of your chat model."),
   ];
 }
 
 export function configStatus(rows: ConfigRow[], model: SelectedModel | undefined, path: string, warning?: string) {
-  return [`9Router user settings · ${modelName(model)}`, ...rows.filter(r => r.id !== "scope").map(r => `${r.label}: ${r.value}`), `Settings: ${path}`, ...(warning ? [warning] : [])].join("\n");
+  const lines = [`Current model: ${modelName(model)}`];
+  let section = "";
+  for (const row of rows) {
+    if (row.section !== section) { section = row.section; lines.push("", section); }
+    lines.push(`  ${row.label}: ${row.value}`);
+  }
+  return [...lines, "", `User settings: ${cleanText(path)}`, "Saved changes apply on the next request. Direct providers are unchanged.", ...(warning ? [warning] : [])].join("\n");
 }

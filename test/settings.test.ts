@@ -3,29 +3,32 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { defaults, preferences, toolFixFor, validateSettings, verifiedModel } from "../src/settings.ts";
+import { defaults, preferences, toolFixFor, validateSettings, validSelector } from "../src/settings.ts";
 import { SettingsStore } from "../src/settings-store.ts";
 
 const model = (id: string) => ({ provider: "9router", api: "openai-completions", id });
+const routedCodex = "cx/gpt-6.2-sol[1m]";
 const enabled = (rules: Record<string, boolean>, id: string) => toolFixFor({ toolFix: rules }, model(id)).enabled;
-test("tool fix: Pi model compat > exact > route > verified default > off; no provider bleed", () => {
+test("tool fix: Pi model compat > exact > family > routed OpenAI/Codex default > off; no provider bleed", () => {
   assert.deepEqual(preferences({}), defaults);
   assert.equal(preferences({ firstContentTimeoutSeconds: null }).firstContentTimeoutSeconds, null);
-  assert.equal(enabled({}, verifiedModel), true);
-  for (const id of ["cx/other", "openai/other", "my-alias", "constructor", "__proto__", "ag/gemini"]) assert.equal(enabled({}, id), false, id);
+  for (const id of [routedCodex, "cx/future-model", "openai/gpt-5.4", "openai/future-model"]) assert.equal(enabled({}, id), true, id);
+  assert.ok(validSelector(routedCodex));
+  assert.equal(enabled({ [routedCodex]: false }, routedCodex), false);
+  for (const id of ["cx", "cx/", "openai-compatible/gpt-5.4", "gpt-5.4", "my-alias", "constructor", "__proto__", "ag/gemini"]) assert.equal(enabled({}, id), false, id);
   for (const [id, family] of [["cx/a", "cx/*"], ["openai/a", "openai/*"]]) {
     assert.equal(enabled({ [family]: true }, id), true);
     assert.equal(enabled({ [family]: true, [id]: false }, id), false);
     assert.equal(enabled({ [family]: false, [id]: true }, id), true);
   }
-  assert.equal(enabled({ "cx/*": false }, verifiedModel), false);
+  assert.equal(enabled({ "cx/*": false }, routedCodex), false);
   assert.equal(enabled({ "my-alias": true }, "my-alias"), true);
   assert.equal(enabled({ "cx/*": true }, "cxish/a"), false);
   for (const manual of [true, false]) {
-    const result = toolFixFor({ toolFix: { [verifiedModel]: !manual } }, { ...model(verifiedModel), compat: { supportsStrictMode: manual } });
+    const result = toolFixFor({ toolFix: { [routedCodex]: !manual } }, { ...model(routedCodex), compat: { supportsStrictMode: manual } });
     assert.equal(result.enabled, manual); assert.match(result.source, /models.json/);
   }
-  for (const m of [undefined, { ...model(verifiedModel), provider: "openai-codex" }, { ...model(verifiedModel), api: "openai-responses" }]) {
+  for (const m of [undefined, { ...model(routedCodex), provider: "openai-codex" }, { ...model(routedCodex), provider: "openai" }, { ...model(routedCodex), api: "openai-responses" }]) {
     assert.equal(toolFixFor({ toolFix: { "cx/*": true } }, m).enabled, false);
   }
 });

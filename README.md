@@ -59,12 +59,14 @@ Current 9router requires a valid API key for remote `/v1/*` access, including mo
 
 ### Compatibility and recovery: `/9router-config`
 
-In Pi, type **`/9router-config`**. Use ↑↓ to select a setting, Enter to edit, and Esc to go back. Choosing a value saves it immediately. **`/9router-config status`** shows the effective behavior for the selected model and where it came from; it does not change anything or call the model.
+Type **`/9router-config`** in Pi. **Routed Codex (`cx/*`) and OpenAI (`openai/*`) already skip unused tool arguments by default.** No edit to `models.json` is needed for this fix. Direct OpenAI and Codex are unchanged.
+
+The panel shows the settings file, the selected model, and why a value is on or off. Use ↑↓ to pick a row and Enter to edit it. Type to filter choices; Enter saves the selected value. Esc backs out without saving. Family rows change a whole route; **This model** changes only the selected model. **Model exceptions…** lets you search models or enter an alias. **Inherit** removes an exception and shows what takes over. `/9router-config status` explains what applies without opening the panel or calling the model.
 
 | Setting | Default | Quick command example |
 |---|---|---|
-| Keep optional tool fields optional | On only for `cx/gpt-6.2-astra` | `/9router-config set tool-fix on cx/*` |
-| Antigravity prompt workaround | On for `ag/*` only | `/9router-config set antigravity-prompt off` |
+| Skip unused tool arguments | On for `cx/*` and `openai/*`; off elsewhere | `/9router-config set tool-fix off current` |
+| Adjust Pi’s prompt | On for `ag/*` only | `/9router-config set antigravity-prompt off` |
 | Time until first content | 240 seconds | `/9router-config set first-content-timeout 180s` |
 | Stop repetitive output | On | `/9router-config set repetition-guard off` |
 | Retry after a guard stops a request | Follow Pi’s `retry.enabled` and `retry.maxRetries` | Read-only here |
@@ -72,10 +74,20 @@ In Pi, type **`/9router-config`**. Use ↑↓ to select a setting, Enter to edit
 
 **Why the tool fix exists:** With routed Codex we observed optional arguments being filled with placeholders (for example, both Factorio `skill` and `skills`). Explicit `strict: false` on ordinary function tools let Codex omit those arguments. This setting does not edit schemas, relax local validation, or affect direct OpenAI/Codex providers. On the native provider it enables `compat.supportsStrictMode` before Pi serializes tools; explicitly strict tools keep Pi’s normal constrained-sampling behavior. On a custom-only/offline catalog the outgoing hook can fill a missing ordinary function flag, but cannot enable constrained sampling that Pi’s global adapter did not select.
 
-- Apply `tool-fix on|off|default` to `current` (or omit the scope), `cx/*`, `openai/*`, or an exact 9router model ID or alias. For example: `/9router-config set tool-fix off cx/gpt-6.2-astra`.
-- **Precedence:** explicit Pi model `compat.supportsStrictMode` (including `false`, from `models.json`) → exact user rule → family rule → verified-model default → off. `/9router-config set tool-fix default cx/*` removes just the family rule, not exact rules. Other routes are opt-in.
+- The fix lets a model **omit** unused fields; it cannot make every tool call valid. For a single Factorio worker, `subagent_run` needs only `agent` and `task`. If `openai/gpt-5.4-mini` reports that tools and `reasoning_effort` aren’t supported together in Chat Completions, select `/thinking off`. The fix does not change thinking levels.
+- To opt an alias in, use `/9router-config set tool-fix on my-coding-alias`. Aliases and combos do not inherit from a hidden backend. To undo a per-model choice, use `/9router-config set tool-fix default current`.
+- **Which setting wins?** An explicit Pi `compat.supportsStrictMode` in `models.json` wins, even if false. Otherwise: your exact model rule → your `cx/*` or `openai/*` rule → the built-in family default. Unmatched routes start off. `/9router-config set tool-fix default cx/*` resets only the Codex family, not its exceptions.
 - `first-content-timeout` accepts **1–86400 whole seconds**, optionally suffixed with `s`, or `off`. Each editable setting accepts `default` to remove its override. Run `/9router-config help` for the syntax. Web fallback still tries the first provider when off.
 - Changes are **user-wide**, take effect on the next request (including other Pi sessions), and do not change an in-flight stream. The extension writes `~/.pi/agent/9router-settings.json` only when saving, and honors `PI_CODING_AGENT_DIR`. It never writes credentials, `models.json`, or Pi’s retry settings. No reload is needed after changing a setting.
+
+For example, the following `9router-settings.json` leaves routed OpenAI/Codex on except for one model, enables a custom alias, and changes how long to wait for first output. Omitted settings keep their defaults:
+
+```json
+{
+  "toolFix": { "cx/gpt-6.2-sol": false, "my-coding-alias": true },
+  "firstContentTimeoutSeconds": 180
+}
+```
 
 ### Optional: model overrides
 

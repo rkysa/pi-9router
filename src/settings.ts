@@ -13,7 +13,6 @@ export const defaults = {
   repetitionGuard: true,
   webFallback: true,
 } as const;
-export const verifiedModel = "cx/gpt-6.2-astra";
 export const families = ["cx/*", "openai/*"] as const;
 export const maxTimeoutSeconds = 86_400;
 
@@ -27,7 +26,7 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** Only the two documented families are globs. All other selectors match a literal route ID. */
 export function validSelector(id: string): boolean {
-  return families.some(family => family === id) || (id.length <= 256 && /^[\w@][\w@.:/+-]*$/.test(id) && !id.endsWith("/") && !id.includes("//"));
+  return families.some(family => family === id) || (id.length <= 256 && /^[\w@][\w@.:/+-]*(?:\[[\w.-]+\])?$/.test(id) && !id.endsWith("/") && !id.includes("//"));
 }
 
 export function validTimeout(seconds: unknown): seconds is number {
@@ -60,17 +59,28 @@ export function isRouterChat(model?: SelectedModel): model is SelectedModel {
   return model?.provider === "9router" && model.api === "openai-completions";
 }
 
+export function routeFamily(id: string) {
+  return families.find(pattern => id.length >= pattern.length && id.startsWith(pattern.slice(0, -1)));
+}
+
+export function savedToolRule(s: RouterSettings, id: string) {
+  return s.toolFix && Object.hasOwn(s.toolFix, id) ? s.toolFix[id] : undefined;
+}
+
+/** Shared by request handling and the panel's preview of what resetting a model will do. */
+export function familyToolFix(s: RouterSettings, family?: typeof families[number]) {
+  if (!family) return { enabled: false, source: "no rule for this route" };
+  const saved = savedToolRule(s, family);
+  return saved === undefined ? { enabled: true, source: `default for ${family}` } : { enabled: saved, source: `your rule for ${family}` };
+}
+
 /** Pi already merges provider, model and modelOverrides compat. Never overwrite an explicit flag. */
-export function toolFixFor(settings: RouterSettings, model?: SelectedModel): { enabled: boolean; source: string } {
+export function toolFixFor(settings: RouterSettings, model?: SelectedModel): { enabled: boolean; source: string; managedByPi?: true } {
   if (!isRouterChat(model)) return { enabled: false, source: "not a 9router Chat Completions model" };
   const compat = model.compat;
   if (compat && "supportsStrictMode" in compat && typeof compat.supportsStrictMode === "boolean") {
-    return { enabled: compat.supportsStrictMode, source: "Pi model compat (models.json takes precedence)" };
+    return { enabled: compat.supportsStrictMode, source: "set in models.json", managedByPi: true };
   }
-  const rules = settings.toolFix ?? {};
-  const family = families.find(f => model.id.startsWith(f.slice(0, -1)));
-  for (const key of [model.id, family]) {
-    if (key && Object.hasOwn(rules, key)) return { enabled: rules[key], source: `user rule: ${key}` };
-  }
-  return model.id === verifiedModel ? { enabled: true, source: "verified model default" } : { enabled: false, source: "default" };
+  const exact = savedToolRule(settings, model.id);
+  return exact === undefined ? familyToolFix(settings, routeFamily(model.id)) : { enabled: exact, source: `your rule for ${model.id}` };
 }

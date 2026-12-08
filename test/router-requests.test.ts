@@ -5,9 +5,9 @@ import type { AssistantMessage, ProviderStreams } from "@earendil-works/pi-ai";
 import { mapModel } from "../src/index.ts";
 import { configuredStreams, optionalToolFieldsPayload } from "../src/router-requests.ts";
 import { guardProviderStreams } from "../src/stream-guard.ts";
-import { verifiedModel, type RouterSettings } from "../src/settings.ts";
+import type { RouterSettings } from "../src/settings.ts";
 
-const model = mapModel({ id: verifiedModel }, "http://localhost/v1");
+const model = mapModel({ id: "cx/gpt-6.2-sol" }, "http://localhost/v1");
 const context = normalizeContext({ messages: [] });
 test("native stream and streamSimple resolve current rules at request time without mutating or caching model compat", async () => {
   const flags: unknown[] = [];
