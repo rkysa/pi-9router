@@ -115,7 +115,7 @@ test("both entry points abort only child, emit one retryable error and preserve 
       streamSimple(...args) { return this.stream(...args); },
       cancelDeferred: async () => {},
     };
-    const guarded = guardProviderStreams(api, () => clock);
+    const guarded = guardProviderStreams(api, { now: () => clock });
     assert.equal(guarded.cancelDeferred, api.cancelDeferred);
     const stream = guarded[entry](model, context, { signal: parent.signal, onResponse, maxRetries: 0 });
     const events = [];
@@ -150,7 +150,7 @@ test("parent cancellation wins even when guard has just fired", async () => {
     })();
     return inner;
   };
-  const result = await guardProviderStreams({ stream, streamSimple: stream }, () => clock).stream(model, context, { signal: parent.signal }).result();
+  const result = await guardProviderStreams({ stream, streamSimple: stream }, { now: () => clock }).stream(model, context, { signal: parent.signal }).result();
   assert.equal(result.stopReason, "aborted");
   assert.equal(isRetryableAssistantError(result), false);
 });
@@ -187,7 +187,7 @@ test("a loop in an arbitrary write tool trips independently of healthy parallel 
     })();
     return stream;
   };
-  const result = await guardProviderStreams({ stream: source, streamSimple: source }, () => clock).stream(model, context).result();
+  const result = await guardProviderStreams({ stream: source, streamSimple: source }, { now: () => clock }).stream(model, context).result();
   assert.equal(result.stopReason, "error");
   assert.equal(result.errorMessage, REPETITION_ERROR);
 });
@@ -213,7 +213,7 @@ test("answer and reasoning loops both cancel child and become native retryable e
       })();
       return output;
     };
-    const result = await guardProviderStreams({ stream: source, streamSimple: source }, () => clock).stream(model, context).result();
+    const result = await guardProviderStreams({ stream: source, streamSimple: source }, { now: () => clock }).stream(model, context).result();
     assert.equal(aborted, true, channel);
     assert.equal(result.stopReason, "error");
     assert.equal(result.errorMessage, REPETITION_ERROR);
@@ -269,7 +269,7 @@ test("same-index channels and separate blocks do not pool progress; block bounda
     })();
     return output;
   };
-  const result = await guardProviderStreams({ stream: source, streamSimple: source }, () => clock).stream(model, context).result();
+  const result = await guardProviderStreams({ stream: source, streamSimple: source }, { now: () => clock }).stream(model, context).result();
   assert.equal(result.stopReason, "stop");
 });
 

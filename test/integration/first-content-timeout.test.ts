@@ -68,11 +68,11 @@ export default function(pi) {
   register(new Proxy(pi, { get(target, key) {
     if (key !== "registerProvider") return Reflect.get(target, key);
     return (provider) => {
-      const guarded = guardProviderStreams({ stream: provider.stream.bind(provider), streamSimple: provider.streamSimple.bind(provider) }, () => performance.now(), (callback, ms) => {
+      const guarded = guardProviderStreams({ stream: provider.stream.bind(provider), streamSimple: provider.streamSimple.bind(provider) }, { schedule: (callback, ms) => {
         if (ms !== 240000) throw new Error("unexpected production deadline");
         const timer = setTimeout(callback, 500);
         return () => clearTimeout(timer);
-      });
+      } });
       target.registerProvider({ ...provider, ...guarded });
     };
   } }));

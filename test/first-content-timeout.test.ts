@@ -22,12 +22,12 @@ function harness() {
     childSignal = opts?.signal;
     return inner; // intentionally ignores abort until tests release it
   };
-  const api = guardProviderStreams({ stream: source, streamSimple: source }, () => 0, (callback, ms) => {
+  const api = guardProviderStreams({ stream: source, streamSimple: source }, { now: () => 0, schedule: (callback, ms) => {
     assert.equal(ms, 240_000);
     calls++;
     onTimeout = callback;
     return () => { cleared = true; };
-  });
+  } });
   return { api, inner, fire() { if (!cleared) onTimeout?.(); }, get cleared() { return cleared; }, get calls() { return calls; }, get childSignal() { return childSignal; } };
 }
 
@@ -156,7 +156,7 @@ test("synchronous setup failure clears deadline and preserves thrown error", () 
   const error = new Error("missing auth");
   const source = () => { throw error; };
   const api: ProviderStreams = { stream: source, streamSimple: source };
-  const guarded = guardProviderStreams(api, () => 0, () => () => { cancelled = true; });
+  const guarded = guardProviderStreams(api, { now: () => 0, schedule: () => () => { cancelled = true; } });
   assert.throws(() => guarded.stream(model, context), e => e === error);
   assert.equal(cancelled, true);
 });

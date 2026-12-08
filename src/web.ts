@@ -16,6 +16,8 @@ export interface WebSearchArgs {
  * when an apiKey is provided).
  */
 export interface WebRequestOptions {
+  /** When false, use only the first discovered provider and surface its error. */
+  fallback?: boolean;
   signal?: AbortSignal;
   headers?: Record<string, string>;
 }
@@ -286,6 +288,7 @@ export async function web_search(
   if (models.length === 0) {
     throw new Error("No webSearch providers available");
   }
+  if (options?.fallback === false) return _do_search(baseUrl, apiKey, toProvider(models[0].id), args, options);
 
   const errors: string[] = [];
   for (const model of models) {
@@ -357,6 +360,7 @@ export async function web_fetch(
   if (models.length === 0) {
     throw new Error("No webFetch providers available");
   }
+  if (options?.fallback === false) return _do_fetch(baseUrl, apiKey, toProvider(models[0].id), url, options);
 
   const errors: string[] = [];
   for (const m of models) {

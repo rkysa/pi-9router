@@ -1,12 +1,16 @@
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai/compat";
 import type { AssistantMessage, ProviderStreams, StreamFunction } from "@earendil-works/pi-ai";
+import { defaults } from "./settings.ts";
 
 /** Fixed text: generated snippets must not influence pi's retry classifier. */
 export const REPETITION_ERROR = "upstream_stream_read_error: sustained repetitive generation detected locally; response discarded";
-export const FIRST_CONTENT_TIMEOUT_MS = 240_000;
-export const FIRST_CONTENT_TIMEOUT_ERROR = "upstream_stream_read_error: no model content received within 240 seconds; request cancelled locally";
+export const FIRST_CONTENT_TIMEOUT_MS = defaults.firstContentTimeoutSeconds * 1000;
+function timeoutError(seconds: number) {
+  return `upstream_stream_read_error: no model content received within ${seconds} ${seconds === 1 ? "second" : "seconds"}; request cancelled locally`;
+}
+export const FIRST_CONTENT_TIMEOUT_ERROR = timeoutError(defaults.firstContentTimeoutSeconds);
 
-/** Injectable scheduler for deterministic tests; production always uses 240s. */
+/** Injectable scheduler for deterministic tests. */
 type ScheduleDeadline = (callback: () => void, ms: number) => () => void;
 const scheduleDeadline: ScheduleDeadline = (callback, ms) => {
   const timer = setTimeout(callback, ms);
@@ -84,8 +88,10 @@ function isInvisibleCycle(unit: string): boolean {
 /** Wrap both native entry points once; retain the adapter's parsing and hooks. */
 export function guardProviderStreams(
   api: ProviderStreams,
-  now: () => number = () => performance.now(),
-  schedule: ScheduleDeadline = scheduleDeadline,
+  { firstContentTimeoutSeconds = defaults.firstContentTimeoutSeconds, repetitionGuard = defaults.repetitionGuard,
+    now = () => performance.now(), schedule = scheduleDeadline }: {
+    firstContentTimeoutSeconds?: number | null; repetitionGuard?: boolean; now?: () => number; schedule?: ScheduleDeadline;
+  } = {},
 ): ProviderStreams {
   function wrap<T extends StreamFunction>(stream: T): T {
     return ((model, context, options) => {
@@ -123,12 +129,14 @@ export function guardProviderStreams(
       if (parent?.aborted) abort();
       else parent?.addEventListener("abort", abort, { once: true });
       // Arm before native setup, not after HTTP headers or an SSE start event.
-      if (!terminal) cancelDeadline = schedule(() => failImmediately(FIRST_CONTENT_TIMEOUT_ERROR), FIRST_CONTENT_TIMEOUT_MS);
+      if (!terminal && firstContentTimeoutSeconds !== null) {
+        cancelDeadline = schedule(() => failImmediately(timeoutError(firstContentTimeoutSeconds)), firstContentTimeoutSeconds * 1000);
+      }
       let inner;
       try { inner = stream(model, context, { ...options, signal: controller.signal }); }
       catch (error) { cleanup(); throw error; }
       void (async () => {
-        const detectors = new Map<string, StreamDegenerationDetector>();
+        const detectors = repetitionGuard ? new Map<string, StreamDegenerationDetector>() : undefined;
         let tripped = false;
         const finish = (message: AssistantMessage) => {
           const failed: AssistantMessage = {
@@ -150,24 +158,26 @@ export function guardProviderStreams(
             }
             partial = event.partial;
             if (tripped) continue;
-            if (event.type === "start") detectors.clear();
+            if (event.type === "start") detectors?.clear();
             if (event.type === "toolcall_start" || event.type === "text_start" || event.type === "thinking_start") {
-              detectors.delete(`${event.type.replace("_start", "_delta")}:${event.contentIndex}`);
+              detectors?.delete(`${event.type.replace("_start", "_delta")}:${event.contentIndex}`);
             }
             if (event.type === "toolcall_delta" || event.type === "text_delta" || event.type === "thinking_delta") {
               // Only actual content disarms the first-content deadline. Start,
               // empty deltas, response headers and SSE comments do not qualify.
               if (event.delta.length > 0) { cancelDeadline?.(); cancelDeadline = undefined; }
-              const key = `${event.type}:${event.contentIndex}`;
-              let detector = detectors.get(key);
-              if (!detector) { detector = new StreamDegenerationDetector(); detectors.set(key, detector); }
-              if (detector.observe(event.delta, now()) && !parent?.aborted) {
-                tripped = true;
-                controller.abort(new Error(REPETITION_ERROR));
-                continue;
+              if (detectors) {
+                const key = `${event.type}:${event.contentIndex}`;
+                let detector = detectors.get(key);
+                if (!detector) { detector = new StreamDegenerationDetector(); detectors.set(key, detector); }
+                if (detector.observe(event.delta, now()) && !parent?.aborted) {
+                  tripped = true;
+                  controller.abort(new Error(REPETITION_ERROR));
+                  continue;
+                }
               }
             } else if (event.type === "toolcall_end" || event.type === "text_end" || event.type === "thinking_end") {
-              detectors.delete(`${event.type.replace("_end", "_delta")}:${event.contentIndex}`);
+              detectors?.delete(`${event.type.replace("_end", "_delta")}:${event.contentIndex}`);
             }
             output.push(event);
           }

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ExtensionAPI, ExtensionContext, BeforeProviderRequestEvent } from "@earendil-works/pi-coding-agent";
 import register from "../src/index.ts";
+import { isolatedAgentDir } from "./agent-dir.ts";
 import { rewriteAgPayload } from "../src/ag-prompt.ts";
 
 const original = "You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.";
@@ -108,11 +109,12 @@ test("supports Windows installation paths without changing any remaining paths",
   assert.equal(rewrite(payload(system)).messages[0].content, working + "\n\n\n\n" + cwd);
 });
 
-test("actual registered hook uses current model on each request and returns no-op for others", async () => {
+test("actual registered hook uses current model on each request and returns no-op for others", async t => {
+  isolatedAgentDir(t);
   let handler: ((event: BeforeProviderRequestEvent, ctx: ExtensionContext) => unknown) | undefined;
   register({
     on(name: string, callback: typeof handler) { if (name === "before_provider_request") handler = callback; },
-    registerProvider() {}, registerTool() {},
+    registerProvider() {}, registerTool() {}, registerCommand() {},
   } as unknown as ExtensionAPI);
   assert.ok(handler);
   const input = payload();

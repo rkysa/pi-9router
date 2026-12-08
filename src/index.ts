@@ -26,13 +26,16 @@
 
 import { readFileSync } from "node:fs";
 import { mkdtemp, writeFile } from "node:fs/promises";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { truncateHead, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { getAgentDir, truncateHead, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createProvider, openAICompletionsApi } from "@earendil-works/pi-ai/compat";
 import type { Model, RefreshModelsContext, ThinkingLevelMap } from "@earendil-works/pi-ai";
 import { Type } from "typebox";
-import { guardProviderStreams } from "./stream-guard.ts";
+import { registerConfig } from "./config-command.ts";
+import { configuredStreams, optionalToolFieldsPayload } from "./router-requests.ts";
+import { defaults, isRouterChat, preferences } from "./settings.ts";
+import { SettingsStore } from "./settings-store.ts";
 import { rewriteAgPayload } from "./ag-prompt.ts";
 import { web_search, web_fetch, formatSearchResponse, formatFetchResponse } from "./web.ts";
 
@@ -44,10 +47,7 @@ const FALLBACK_MAX_TOKENS = 4096;
 
 /** Path to pi's global models.json (honors a relocated agent dir). */
 function modelsJsonPath(): string {
-  return join(
-    process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent"),
-    "models.json",
-  );
+  return join(getAgentDir(), "models.json");
 }
 
 /** Ensure the OpenAI-compatible base URL ends with /v1. */
@@ -235,42 +235,49 @@ async function toolText(text: string): Promise<string> {
 }
 
 export default function (pi: ExtensionAPI) {
-  pi.on("before_provider_request", (event, ctx) => rewriteAgPayload(event.payload, ctx.model));
-
-  pi.registerProvider(
-    createProvider<"openai-completions">({
-      id: PROVIDER_ID,
-      name: "9router",
-      baseUrl: DEFAULT_BASE_URL,
-
-      auth: {
-        apiKey: {
-          name: "9router API key",
-          async login(interaction) {
-            const key = await interaction.prompt({
-              type: "secret",
-              message: "Enter your 9router API key (from the 9router dashboard)",
-            });
-            return { type: "api_key", key };
-          },
-          async resolve({ ctx, credential }) {
-            if (credential?.key) {
-              return { auth: { apiKey: credential.key }, source: "stored API key" };
-            }
-            const envKey = await ctx.env(API_KEY_ENV);
-            if (envKey) {
-              return { auth: { apiKey: envKey }, source: API_KEY_ENV };
-            }
-            return undefined;
-          },
+  const store = new SettingsStore(join(getAgentDir(), "9router-settings.json"));
+  const provider = createProvider<"openai-completions">({
+    id: PROVIDER_ID,
+    name: "9router",
+    baseUrl: DEFAULT_BASE_URL,
+    auth: {
+      apiKey: {
+        name: "9router API key",
+        async login(interaction) {
+          const key = await interaction.prompt({
+            type: "secret",
+            message: "Enter your 9router API key (from the 9router dashboard)",
+          });
+          return { type: "api_key", key };
+        },
+        async resolve({ ctx, credential }) {
+          if (credential?.key) return { auth: { apiKey: credential.key }, source: "stored API key" };
+          const envKey = await ctx.env(API_KEY_ENV);
+          if (envKey) return { auth: { apiKey: envKey }, source: API_KEY_ENV };
+          return undefined;
         },
       },
-
-      models: [],
-      fetchModels,
-      api: guardProviderStreams(openAICompletionsApi()),
-    }),
-  );
+    },
+    models: [],
+    fetchModels,
+    api: configuredStreams(openAICompletionsApi(), () => store.current()),
+  });
+  pi.registerProvider(provider);
+  const hasNativeCatalog = () => provider.getModels().some(m => m.api === "openai-completions");
+  registerConfig(pi, store, hasNativeCatalog);
+  pi.on("before_provider_request", (event, ctx) => {
+    const model = ctx.model;
+    if (!isRouterChat(model)) return;
+    const needsFallback = !hasNativeCatalog();
+    if (!needsFallback && !model.id.startsWith("ag/")) return;
+    const settings = store.current();
+    const ag = preferences(settings).antigravityPrompt ? rewriteAgPayload(event.payload, model) : undefined;
+    return (needsFallback ? optionalToolFieldsPayload(ag ?? event.payload, model, settings) : undefined) ?? ag;
+  });
+  pi.on("session_start", (_event, ctx) => {
+    store.current();
+    if (store.warning) ctx.ui.notify(store.warning, "warning");
+  });
 
   // Helper to resolve baseUrl + apiKey at tool call time.
   async function resolveAuth(ctx: ExtensionContext) {
@@ -284,7 +291,7 @@ export default function (pi: ExtensionAPI) {
         (entry): entry is [string, string] => typeof entry[1] === "string",
       ),
     );
-    return { baseUrl, apiKey, headers };
+    return { baseUrl, apiKey, headers, fallback: store.current().webFallback ?? defaults.webFallback };
   }
 
   pi.registerTool({
@@ -310,12 +317,12 @@ export default function (pi: ExtensionAPI) {
     }),
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       try {
-        const { baseUrl, apiKey, headers } = await resolveAuth(ctx);
+        const { baseUrl, apiKey, headers, fallback } = await resolveAuth(ctx);
         const result = await web_search(baseUrl, apiKey, {
           query: params.query,
           search_type: params.search_type,
           max_results: params.max_results,
-        }, { signal, headers });
+        }, { signal, headers, fallback });
         return {
           content: [{ type: "text" as const, text: await toolText(formatSearchResponse(result)) }],
           details: result,
@@ -345,8 +352,8 @@ export default function (pi: ExtensionAPI) {
     }),
     async execute(toolCallId, params, signal, onUpdate, ctx) {
       try {
-        const { baseUrl, apiKey, headers } = await resolveAuth(ctx);
-        const result = await web_fetch(baseUrl, apiKey, params.url, undefined, { signal, headers });
+        const { baseUrl, apiKey, headers, fallback } = await resolveAuth(ctx);
+        const result = await web_fetch(baseUrl, apiKey, params.url, undefined, { signal, headers, fallback });
         return {
           content: [{ type: "text" as const, text: await toolText(formatFetchResponse(result)) }],
           details: result,

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { readFile, rm } from "node:fs/promises";
 import { dirname } from "node:path";
+import { isolatedAgentDir } from "./agent-dir.ts";
 import { getSupportedThinkingLevels, type RefreshModelsContext } from "@earendil-works/pi-ai";
-import type { ExtensionAPI, ExtensionToolContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext, ExtensionToolContext, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import register, { fetchModels, mapModel } from "../src/index.ts";
 
 const originalFetch = globalThis.fetch;
@@ -86,11 +87,11 @@ test("discovery omits empty credentials and surfaces remote-auth failures", asyn
   await assert.rejects(fetchModels(refreshContext()), /9router discovery failed: HTTP 401.*API key required/);
 });
 
-function captureTools() {
+function captureTools(registerCommand: ExtensionAPI["registerCommand"] = () => {}) {
   const tools: ToolDefinition[] = [];
   register({
     on() {},
-    registerProvider() {},
+    registerCommand, registerProvider() {},
     registerTool(tool: ToolDefinition) { tools.push(tool); },
   } as unknown as ExtensionAPI);
   return tools;
@@ -107,7 +108,29 @@ function toolContext(): ExtensionToolContext {
   } as unknown as ExtensionToolContext;
 }
 
-test("tools use native resolved endpoint/headers and honor cancellation", async () => {
+test("web fallback command affects both registered web tools on the next call", async t => {
+  isolatedAgentDir(t);
+  let command: Parameters<ExtensionAPI["registerCommand"]>[1] | undefined;
+  const tools = captureTools((_name, def) => { command = def; });
+  const attempted: string[] = [];
+  globalThis.fetch = async (url, init) => {
+    if (String(url).endsWith("/models/web")) return Response.json({ data: ["webSearch", "webFetch"].flatMap(kind => ["first", "second"].map(id => ({ id: `${id}/web`, kind }))) });
+    const { model } = JSON.parse(String(init?.body)); attempted.push(model);
+    if (model === "first") return new Response("unavailable", { status: 503 });
+    return Response.json({ url: "https://example.org", query: "q", provider: "second", results: [], content: {text: "ok"} });
+  };
+  for (const enabled of [false, true]) {
+    await command!.handler(`set web-fallback ${enabled ? "on" : "off"}`, { hasUI: true, ui: { notify() {} } } as unknown as ExtensionCommandContext);
+    for (const tool of tools) {
+      attempted.length = 0;
+      const result = await tool.execute("id", { query: "q", search_type: "web", url: "https://example.org" }, undefined, undefined, toolContext());
+      assert.deepEqual(attempted, enabled ? ["first", "second"] : ["first"]); assert.equal(result.isError === true, !enabled);
+    }
+  }
+});
+
+test("tools use native resolved endpoint/headers and honor cancellation", async t => {
+  isolatedAgentDir(t);
   const search = captureTools().find((tool) => tool.name === "ninerouter_web_search")!;
   const controller = new AbortController();
   globalThis.fetch = async (input, init) => {
@@ -122,7 +145,8 @@ test("tools use native resolved endpoint/headers and honor cancellation", async 
   assert.equal(result.isError, true);
 });
 
-test("large tool output is truncated with complete content saved to a private temp file", async () => {
+test("large tool output is truncated with complete content saved to a private temp file", async t => {
+  isolatedAgentDir(t);
   const tool = captureTools().find((entry) => entry.name === "ninerouter_web_fetch")!;
   const content = "line of page text\n".repeat(4000);
   globalThis.fetch = async (input) => String(input).endsWith("/models/web")

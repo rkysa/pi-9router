@@ -2,11 +2,11 @@
 
 A [pi](https://pi.dev) coding-agent extension that registers [9router](https://github.com/decolua/9router) — an OpenAI-compatible AI routing proxy — as a native provider with dynamic model discovery.
 
-Built on pi's native provider primitives, with web search/fetch tools and no custom commands or extension-specific configuration files.
+Built on pi's native provider primitives, with web search/fetch tools and a `/9router-config` settings panel.
 
 ## Compatibility
 
-Verified against **pi 1.5.2** (`@earendil-works/pi-coding-agent` / `pi-ai`) and **9router 0.5.119**. Pi dependencies are host-provided peers; no separate runtime dependency installation is needed for managed git installs.
+Verified against **pi 1.5.2** (`@earendil-works/pi-coding-agent` / `pi-ai`) and **9router 0.5.119**. The configuration command and wire behavior have also been tested on Pi 1.8.0. Pi dependencies (including `pi-tui`) are host-provided peers; no separate runtime dependency installation is needed for managed git installs.
 
 ## Features
 
@@ -56,6 +56,26 @@ Pick one:
 3. `"apiKey": "$NINE_ROUTER_API_KEY"` in `models.json` (pi-native interpolation)
 
 Current 9router requires a valid API key for remote `/v1/*` access, including model discovery. Configure authentication before connecting to a remote router. Web tools use pi's resolved provider API key, headers, and endpoint.
+
+### Compatibility and recovery: `/9router-config`
+
+In Pi, type **`/9router-config`**. Use ↑↓ to select a setting, Enter to edit, and Esc to go back. Choosing a value saves it immediately. **`/9router-config status`** shows the effective behavior for the selected model and where it came from; it does not change anything or call the model.
+
+| Setting | Default | Quick command example |
+|---|---|---|
+| Keep optional tool fields optional | On only for `cx/gpt-6.2-astra` | `/9router-config set tool-fix on cx/*` |
+| Antigravity prompt workaround | On for `ag/*` only | `/9router-config set antigravity-prompt off` |
+| Time until first content | 240 seconds | `/9router-config set first-content-timeout 180s` |
+| Stop repetitive output | On | `/9router-config set repetition-guard off` |
+| Retry after a guard stops a request | Follow Pi’s `retry.enabled` and `retry.maxRetries` | Read-only here |
+| Try next web provider on failure | On | `/9router-config set web-fallback off` |
+
+**Why the tool fix exists:** With routed Codex we observed optional arguments being filled with placeholders (for example, both Factorio `skill` and `skills`). Explicit `strict: false` on ordinary function tools let Codex omit those arguments. This setting does not edit schemas, relax local validation, or affect direct OpenAI/Codex providers. On the native provider it enables `compat.supportsStrictMode` before Pi serializes tools; explicitly strict tools keep Pi’s normal constrained-sampling behavior. On a custom-only/offline catalog the outgoing hook can fill a missing ordinary function flag, but cannot enable constrained sampling that Pi’s global adapter did not select.
+
+- Apply `tool-fix on|off|default` to `current` (or omit the scope), `cx/*`, `openai/*`, or an exact 9router model ID or alias. For example: `/9router-config set tool-fix off cx/gpt-6.2-astra`.
+- **Precedence:** explicit Pi model `compat.supportsStrictMode` (including `false`, from `models.json`) → exact user rule → family rule → verified-model default → off. `/9router-config set tool-fix default cx/*` removes just the family rule, not exact rules. Other routes are opt-in.
+- `first-content-timeout` accepts **1–86400 whole seconds**, optionally suffixed with `s`, or `off`. Each editable setting accepts `default` to remove its override. Run `/9router-config help` for the syntax. Web fallback still tries the first provider when off.
+- Changes are **user-wide**, take effect on the next request (including other Pi sessions), and do not change an in-flight stream. The extension writes `~/.pi/agent/9router-settings.json` only when saving, and honors `PI_CODING_AGENT_DIR`. It never writes credentials, `models.json`, or Pi’s retry settings. No reload is needed after changing a setting.
 
 ### Optional: model overrides
 
@@ -116,7 +136,7 @@ guidance. This is not a blanket removal of the word `pi` from project content.
 
 ### First-content timeout
 
-Each 9router chat request has **240 seconds to produce its first nonempty answer
+By default each native 9router chat request has **240 seconds to produce its first nonempty answer
 text, exposed reasoning, or tool-call argument delta**. Timing starts when the
 native stream is invoked, before response headers. Headers, start events, empty
 deltas and SSE keep-alive comments do not count as model content. Tool names alone
@@ -129,9 +149,9 @@ error `upstream_stream_read_error: no model content received within 240 seconds;
 It does not wait for the adapter to acknowledge cancellation. Late events are
 ignored and the failed message is snapshotted. Pi's native retry settings still
 control whether/how often it retries; every new attempt gets its own deadline.
-User cancellation stays non-retryable. No new commands or configuration are added.
+User cancellation stays non-retryable. A normally finished empty answer is not itself retried by this guard.
 
-This leaves nominal headroom before pi-workflow's default 300-second generation
+The default leaves nominal headroom before pi-workflow's default 300-second generation
 watchdog. A failed assistant completion clears that watchdog, allowing the next
 attempt to get a fresh generation window. This cannot guarantee recovery if
 startup/other hooks consume the headroom, a different workflow deadline is shorter,
@@ -194,6 +214,8 @@ npm test
 npm run test:integration
 npm pack --dry-run
 ```
+
+Configuration tests run real Pi RPC commands against a loopback endpoint and check outgoing tool flags, manual overrides, provider isolation, AG switching and a configured one-second timeout. Set `PI_9ROUTER_TEST_CLI` to another installed Pi CLI JS entry point to run `test/integration/config.test.ts` against that host.
 
 Unit tests cover current/legacy model metadata, endpoint/auth composition, web-provider fallback, cancellation, output truncation, AG-only prompt rewriting/model-switch isolation, and two sanitized incident replays retaining their actual chunk boundaries/timing. First-content unit tests verify the exact production 240-second boundary with virtual timers, uncooperative adapters, late events, empty deltas and user cancellation. Accelerated-deadline integration tests use a local server and actual pi to exercise pre-header silence, keep-alive-only streams, successful content, retry limits, HTTP cancellation and a workflow-style lifecycle watchdog. Integration tests also prove AG prompt rewriting and other-provider payload equivalence, guard-triggered native retry for tool arguments, text and reasoning over HTTP 200/201, disabled/exhausted retry budgets, request cancellation, and no tool execution. No real API keys are needed.
 

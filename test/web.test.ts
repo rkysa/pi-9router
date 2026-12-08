@@ -249,6 +249,17 @@ test("web_search falls back across discovered providers in order", async () => {
   assert.equal(JSON.parse(String(calls[2].init?.body)).model, "tavily");
 });
 
+for (const kind of ["webSearch", "webFetch"]) {
+  test(`${kind}: disabling fallback keeps discovery but never calls a second provider`, async () => {
+    mockFetch(() => json({ data: ["first", "second"].map(id => ({ id: `${id}/web`, kind })) }), () => new Response("first unavailable", { status: 503 }));
+    const request = kind === "webSearch" ? web_search(BASE, KEY, { query: "q", search_type: "web" }, { fallback: false })
+      : web_fetch(BASE, KEY, "https://example.org", undefined, { fallback: false });
+    await assert.rejects(request, /HTTP 503 — first unavailable/);
+    assert.equal(calls.length, 2);
+    assert.equal(JSON.parse(String(calls[1].init?.body)).model, "first");
+  });
+}
+
 test("web_search surfaces all-provider failures", async () => {
   mockFetch(
     () =>
