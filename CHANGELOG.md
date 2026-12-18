@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 - 2026-12-18
 
 - Add `/impersonate off | codex | claude | antigravity`: swap Pi's default system prompt for the Codex, Claude Code or Antigravity prompt, with your tools, rules and skills filled in. `off` restores Pi's original prompt.
 

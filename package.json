@@ -1,6 +1,6 @@
 {
   "name": "@ranalubis/pi-9router",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Register 9router (an OpenAI-compatible AI routing proxy) as a native provider for pi, with dynamic model discovery.",
   "keywords": [
     "pi-package",
