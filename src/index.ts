@@ -37,6 +37,7 @@ import { configuredStreams, optionalToolFieldsPayload } from "./router-requests.
 import { defaults, isRouterChat, preferences } from "./settings.ts";
 import { SettingsStore } from "./settings-store.ts";
 import { rewriteAgPayload } from "./ag-prompt.ts";
+import { registerImpersonation } from "./impersonate-command.ts";
 import { web_search, web_fetch, formatSearchResponse, formatFetchResponse } from "./web.ts";
 
 const PROVIDER_ID = "9router";
@@ -265,6 +266,7 @@ export default function (pi: ExtensionAPI) {
   pi.registerProvider(provider);
   const hasNativeCatalog = () => provider.getModels().some(m => m.api === "openai-completions");
   registerConfig(pi, store, hasNativeCatalog);
+  registerImpersonation(pi, store);
   pi.on("before_provider_request", (event, ctx) => {
     const model = ctx.model;
     if (!isRouterChat(model)) return;

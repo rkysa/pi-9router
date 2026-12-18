@@ -111,7 +111,7 @@ function toolContext(): ExtensionToolContext {
 test("web fallback command affects both registered web tools on the next call", async t => {
   isolatedAgentDir(t);
   let command: Parameters<ExtensionAPI["registerCommand"]>[1] | undefined;
-  const tools = captureTools((_name, def) => { command = def; });
+  const tools = captureTools((name, def) => { if (name === "9router-config") command = def; });
   const attempted: string[] = [];
   globalThis.fetch = async (url, init) => {
     if (String(url).endsWith("/models/web")) return Response.json({ data: ["webSearch", "webFetch"].flatMap(kind => ["first", "second"].map(id => ({ id: `${id}/web`, kind }))) });

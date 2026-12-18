@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add `/impersonate off | codex | claude | antigravity`: swap Pi's default system prompt for the Codex, Claude Code or Antigravity prompt, with your tools, rules and skills filled in. `off` restores Pi's original prompt.
+
 ## 0.3.0 - 2026-12-08
 
 - First npm release of this project under `@ranalubis/pi-9router`. Install with `pi install npm:@ranalubis/pi-9router`. The provider ID stays `9router`; existing settings and credentials still work.

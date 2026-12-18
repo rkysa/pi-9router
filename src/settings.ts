@@ -1,3 +1,5 @@
+import { isImpersonateSetting, type ImpersonateSetting } from "./impersonate.ts";
+
 /** User preferences are separate from Pi credentials, model metadata and retry policy. */
 export interface RouterSettings {
   toolFix?: Record<string, boolean>;
@@ -5,6 +7,7 @@ export interface RouterSettings {
   firstContentTimeoutSeconds?: number | null;
   repetitionGuard?: boolean;
   webFallback?: boolean;
+  impersonate?: ImpersonateSetting;
 }
 
 export const defaults = {
@@ -12,6 +15,7 @@ export const defaults = {
   firstContentTimeoutSeconds: 240,
   repetitionGuard: true,
   webFallback: true,
+  impersonate: "off" as ImpersonateSetting,
 } as const;
 export const families = ["cx/*", "openai/*"] as const;
 export const maxTimeoutSeconds = 86_400;
@@ -47,6 +51,9 @@ export function validateSettings(value: unknown): RouterSettings {
         break;
       case "antigravityPrompt": case "repetitionGuard": case "webFallback":
         if (typeof v !== "boolean") throw new Error(`Expected ${key} to be a boolean.`);
+        break;
+      case "impersonate":
+        if (!isImpersonateSetting(v)) throw new Error("Expected impersonate to be off, codex, claude or antigravity.");
         break;
       default: throw new Error("Unrecognized 9router setting; check the file before editing.");
     }

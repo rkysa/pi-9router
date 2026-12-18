@@ -119,6 +119,19 @@ Current 9router advertises per-model capabilities and `thinking_levels`; these a
 - Web tools require a configured search/fetch provider in 9router. Current 9router blocks fetches to private/internal targets as an SSRF safeguard.
 - Print mode and offline model listing use pi's cached catalog; refresh through an interactive session or `/model` after updating 9router.
 
+## Prompt impersonation
+
+`/impersonate codex | claude | antigravity` replaces Pi's own system prompt with the
+prompt of that agent, for every model and provider. `/impersonate off` (the default)
+goes back to Pi's original prompt; `/impersonate status` shows the current choice.
+The choice is saved for all sessions and applies from your next message.
+
+Only Pi's default text is swapped: its identity, docs pointer, tool list, tool rules and
+skills list. Your tools, rules and skills are filled into the vendor prompt. Everything
+Pi adds after that stays: `--append-system-prompt`, AGENTS.md, the model line, the
+working directory, and sections other extensions add. A custom `SYSTEM.md` or a prompt
+another extension forces is never replaced; you get a one-time warning instead.
+
 ## Antigravity prompt compatibility
 
 Only when the selected model has provider **`9router`**, an ID starting with
