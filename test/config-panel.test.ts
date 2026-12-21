@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { getKeybindings, visibleWidth } from "@earendil-works/pi-tui";
-import { configRows, parseEdit } from "../src/config-options.ts";
+import { applyEdit, configRows } from "../src/config-options.ts";
 import { showConfigPanel } from "../src/config-panel.ts";
-import type { RouterSettings, SelectedModel } from "../src/settings.ts";
+import type { SelectedModel } from "../src/routing.ts";
+import type { RouterSettings } from "../src/settings.ts";
 
 const model = { provider: "9router", api: "openai-completions", id: "cx/gpt-6.2-sol[1m]" };
 const esc = "\x1b", enter = "\r", down = "\x1b[B", up = "\x1b[A";
@@ -26,9 +27,7 @@ async function panel(run: (driver: Driver) => void, selected: SelectedModel = mo
     driver.keys(esc); return undefined as never;
   };
   const ctx = { model: selected, modelRegistry: { getAll: () => [selected, { ...model, id: "openai/gpt-5.4-mini" }, ...Array.from({ length: 20 }, (_, n) => ({ ...model, id: `model-${n}` }))] }, ui: { custom } } as unknown as ExtensionCommandContext;
-  await showConfigPanel(ctx, "/tmp/test/9router-settings.json", () => ({ settings, rows: configRows(settings, selected, "Follow Pi · up to 3 retries", true) }), tokens => {
-    const change = parseEdit(tokens, selected); change.apply(settings); return change.describe;
-  });
+  await showConfigPanel(ctx, "/tmp/test/9router-settings.json", () => ({ settings, rows: configRows(settings, selected, "Follow Pi · up to 3 retries", true) }), edit => applyEdit(edit, settings));
   assert.equal(overlays, 1); assert.equal(closed, true);
 }
 
@@ -82,4 +81,12 @@ test("current-model details do not offer an ineffective edit for manual override
     keys(enter); assert.match(screen(), /Read-only here: models.json|does not affect direct providers/); assert.doesNotMatch(screen(), /Enter Save/);
     keys(esc); assert.deepEqual(settings, {});
   }, m);
+});
+
+test("impersonation is listed read-only with the command that changes it", async () => {
+  await panel(({ keys, screen, settings }) => {
+    assert.match(screen(), /System prompt/); assert.match(screen(), /Impersonation\s+Off · Pi's own system prompt · default/);
+    keys(...Array(9).fill(down), enter); assert.match(screen().replace(/[│\s]+/g, " "), /Change with \/impersonate off \| codex \| claude \| antigravity/); assert.doesNotMatch(screen(), /Enter Save/);
+    keys(enter); assert.match(screen(), /System prompt/); assert.deepEqual(settings, {});
+  });
 });

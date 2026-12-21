@@ -4,35 +4,63 @@ import { dirname } from "node:path";
 import { validateSettings, type RouterSettings } from "./settings.ts";
 
 const maxBytes = 64 * 1024;
+const maxLabel = `${maxBytes / 1024} KiB`;
 const hasCode = (error: unknown, code: string) => error instanceof Error && "code" in error && error.code === code;
 
+/** Settings plus why they may be stale: the warning travels with the value it describes. */
+export interface SettingsSnapshot { settings: RouterSettings; warning?: string }
+
+/** What commands and request hooks need from the settings file; lets tests substitute an in-memory store. */
+export interface SettingsSource {
+  readonly path: string;
+  /** Re-read the file. On failure, keep the last valid settings and say why. */
+  load(): SettingsSnapshot;
+  /** `load().settings`, for request paths that never show the warning. */
+  current(): RouterSettings;
+  update(change: (settings: RouterSettings) => void): void;
+}
+
 /** Reads never create a file. Each request sees edits from other Pi sessions; no I/O per token. */
-export class SettingsStore {
+export class SettingsStore implements SettingsSource {
   readonly path: string;
   private lastGood: RouterSettings = {};
-  warning?: string;
+  /** Identity of the file `lastGood` was parsed from. Writers replace the file by rename, which changes it. */
+  private stamp?: string;
 
   constructor(path: string) { this.path = path; }
 
-  private read(): RouterSettings {
+  /** `reuse` skips parsing and validation when the file is the one `lastGood` came from. */
+  private read(reuse: boolean): { settings: RouterSettings; stamp?: string } {
     let fd: number;
     try { fd = openSync(this.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
-    catch (error) { if (hasCode(error, "ENOENT")) return {}; throw error; }
+    catch (error) { if (hasCode(error, "ENOENT")) return { settings: {} }; throw error; }
     try {
       const file = fstatSync(fd);
-      if (!file.isFile() || file.size > maxBytes) throw new Error("Expected a regular settings file of at most 64 KiB.");
+      if (!file.isFile() || file.size > maxBytes) throw new Error(`Expected a regular settings file of at most ${maxLabel}.`);
+      const stamp = `${file.dev}:${file.ino}:${file.size}:${file.mtimeMs}:${file.ctimeMs}`;
+      if (reuse && stamp === this.stamp) return { settings: this.lastGood, stamp };
       const raw = readFileSync(fd, "utf8");
       let parsed: unknown;
       try { parsed = JSON.parse(raw); } catch { throw new Error("Invalid JSON."); }
-      return validateSettings(parsed);
+      return { settings: validateSettings(parsed), stamp };
     } finally { closeSync(fd); }
   }
 
   /** A malformed file should neither break the provider nor be overwritten by a quick command. */
+  load(): SettingsSnapshot {
+    try {
+      const { settings, stamp } = this.read(true);
+      this.lastGood = settings;
+      this.stamp = stamp;
+      return { settings };
+    } catch (error) {
+      const reason = (error instanceof Error ? error.message : "read failed").replace(/\.$/, "");
+      return { settings: this.lastGood, warning: `Cannot read ${this.path}: ${reason}. Using last valid settings or defaults.` };
+    }
+  }
+
   current(): RouterSettings {
-    try { this.lastGood = this.read(); this.warning = undefined; }
-    catch (error) { this.warning = `Cannot read ${this.path}: ${error instanceof Error ? error.message : "read failed"}. Using last valid settings or defaults.`; }
-    return this.lastGood;
+    return this.load().settings;
   }
 
   /** Re-read under an exclusive writer lock, change only the requested field, then replace atomically. */
@@ -46,11 +74,12 @@ export class SettingsStore {
       throw error;
     }
     try {
-      const next = this.read();
+      // Never reuse the cached object here: `change` mutates it, and a failed validation must leave lastGood intact.
+      const next = this.read(false).settings;
       change(next);
       validateSettings(next);
       const json = JSON.stringify(next, null, 2) + "\n";
-      if (Buffer.byteLength(json) > maxBytes) throw new Error("Settings would exceed 64 KiB.");
+      if (Buffer.byteLength(json) > maxBytes) throw new Error(`Settings would exceed ${maxLabel}.`);
       const tmp = `${this.path}.${randomUUID()}.tmp`;
       const out = openSync(tmp, "wx", 0o600);
       try {
@@ -58,7 +87,12 @@ export class SettingsStore {
         renameSync(tmp, this.path);
       } finally { try { unlinkSync(tmp); } catch (error) { if (!hasCode(error, "ENOENT")) throw error; } }
       this.lastGood = next;
-      this.warning = undefined;
-    } finally { try { closeSync(fd); } finally { unlinkSync(lock); } }
+      this.stamp = undefined; // the next load re-stats the renamed file
+    } finally {
+      try { closeSync(fd); } finally {
+        // A lock removed by hand must not replace the real result (or turn a successful save into a failure).
+        try { unlinkSync(lock); } catch (error) { if (!hasCode(error, "ENOENT")) throw error; }
+      }
+    }
   }
 }

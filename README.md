@@ -15,8 +15,9 @@ Verified against **pi 1.5.2** (`@earendil-works/pi-coding-agent` / `pi-ai`) and 
 - **Built-in `/login 9router`** for the API key (stored in `~/.pi/agent/auth.json`)
 - **Router capability discovery** for reasoning, images, context/output limits, and supported thinking levels (including `xhigh` / `max` when advertised)
 - **`models.json` `modelOverrides`** are honored (reasoning, input types, context window, etc.)
-- **`ninerouter_web_search` / `ninerouter_web_fetch`** discover available web providers and fall back on provider errors; cancellation stops requests and retries
-- **Bounded tool output**: large pages/search results are truncated, with the full formatted output saved to a temporary file
+- **`ninerouter_web_search` / `ninerouter_web_fetch`** discover available web providers and fall back on provider errors, timeouts and error bodies; cancellation stops requests and fallback
+- **Untrusted-content fencing**: page text and search results reach the model inside `<untrusted_web_content source="…">` markers, with a tool guideline to treat them as data, never as instructions
+- **Bounded tool output**: results over Pi's limits (2000 lines or 50 KB) are truncated, with the full output saved to a private per-session temporary directory that is removed when Pi exits
 
 ## Install
 
@@ -38,7 +39,7 @@ Add your 9router base URL to `~/.pi/agent/models.json`:
 {
   "providers": {
     "9router": {
-      "baseUrl": "http://your-router:20128/v1"
+      "baseUrl": "https://your-router.example/v1"
     }
   }
 }
@@ -46,15 +47,17 @@ Add your 9router base URL to `~/.pi/agent/models.json`:
 
 Defaults to `http://localhost:20128/v1` when unset. Include the `/v1` suffix (a bare `host:port` is auto-normalized).
 
+Use `https://` for a router on another machine. Plain `http://` sends your API key unencrypted, so it is only safe on this machine or through a trusted tunnel; with a key configured, Pi warns once per session when a remote endpoint uses `http://`. An unreadable or malformed `models.json` also produces a warning, and the extension then uses the default endpoint.
+
 ### API key
 
 Pick one:
 
-1. `/login 9router` — interactive secret prompt (recommended)
+1. `/login 9router` — interactive secret prompt (recommended). Surrounding whitespace is trimmed; a key containing spaces or line breaks is refused
 2. `export NINE_ROUTER_API_KEY=...` — for scripts/CI
 3. `"apiKey": "$NINE_ROUTER_API_KEY"` in `models.json` (pi-native interpolation)
 
-Current 9router requires a valid API key for remote `/v1/*` access, including model discovery. Configure authentication before connecting to a remote router. Web tools use pi's resolved provider API key, headers, and endpoint.
+Current 9router requires a valid API key for remote `/v1/*` access, including model discovery. Configure authentication before connecting to a remote router. Web tools use pi's resolved provider API key, headers, and endpoint, the same ones chat requests use; `NINE_ROUTER_API_KEY` is read through Pi, not separately.
 
 ### Compatibility and recovery: `/9router-config`
 
@@ -96,7 +99,7 @@ Current 9router advertises per-model capabilities and `thinking_levels`; these a
 {
   "providers": {
     "9router": {
-      "baseUrl": "http://your-router:20128/v1",
+      "baseUrl": "https://your-router.example/v1",
       "modelOverrides": {
         "erica-medium": {
           "reasoning": true,
@@ -116,7 +119,9 @@ Current 9router advertises per-model capabilities and `thinking_levels`; these a
 - Select a model: `/model 9router/<model-id>`
 - Requests go through 9router's OpenAI-compatible `/v1/chat/completions`
 - Use `/thinking` to choose from the model's advertised thinking levels. Backend thinking formats are translated by 9router, not by this extension.
-- Web tools require a configured search/fetch provider in 9router. Current 9router blocks fetches to private/internal targets as an SSRF safeguard.
+- Web tools require a configured search/fetch provider in 9router. `ninerouter_web_fetch` only accepts public `http(s)` URLs: `file:` and other schemes, `localhost`, loopback, private, link-local (including cloud metadata) and CGNAT addresses are refused before any request. Current 9router also blocks fetches to private/internal targets as an SSRF safeguard.
+- Each web search or fetch attempt times out after 60 seconds and provider discovery after 15 seconds, so fallback moves on from a hung provider. Model discovery times out after 15 seconds. The discovered web-provider list is reused for 60 seconds and refreshed after every provider fails.
+- Error messages quote at most about 500 characters of an upstream error body, preferring its JSON `error.message`.
 - Print mode and offline model listing use pi's cached catalog; refresh through an interactive session or `/model` after updating 9router.
 
 ## Prompt impersonation
@@ -130,7 +135,10 @@ Only Pi's default text is swapped: its identity, docs pointer, tool list, tool r
 skills list. Your tools, rules and skills are filled into the vendor prompt. Everything
 Pi adds after that stays: `--append-system-prompt`, AGENTS.md, the model line, the
 working directory, and sections other extensions add. A custom `SYSTEM.md` or a prompt
-another extension forces is never replaced; you get a one-time warning instead.
+another extension forces is never replaced; you get a one-time warning instead. If a
+future Pi changes its prompt options so they are no longer recognized, or rendering
+fails, Pi's own prompt is used and you get a one-time warning. The current choice is
+also listed under "System prompt" in `/9router-config`.
 
 ## Antigravity prompt compatibility
 
@@ -229,7 +237,7 @@ provider and does not override the global OpenAI adapter.
 
 ## Development
 
-Use Node.js 24 (matching the tested pi runtime):
+Use Node.js 24 (matching the tested pi runtime; `devEngines` in `package.json` warns on older versions):
 
 ```bash
 npm ci
@@ -240,6 +248,8 @@ npm pack --dry-run
 ```
 
 Configuration tests run real Pi RPC commands against a loopback endpoint and check outgoing tool flags, manual overrides, provider isolation, AG switching and a configured one-second timeout. Set `PI_9ROUTER_TEST_CLI` to another installed Pi CLI JS entry point to run `test/integration/config.test.ts` against that host.
+
+Source modules: `index.ts` only wires things together; `models.ts` (discovery), `endpoint.ts` (base URL and auth), `routing.ts` (which models are 9router chat models, tool-fix policy), `web.ts` (web client), `web-tools.ts` (agent tools and output), `http.ts` (timeouts, bounded bodies, error excerpts), plus the settings, panel, guard and impersonation modules. Tests that render Pi's real system prompt load its internal builder through `test/pi-system-prompt.ts`, which fails with a clear message if Pi moves it.
 
 Unit tests cover current/legacy model metadata, endpoint/auth composition, web-provider fallback, cancellation, output truncation, AG-only prompt rewriting/model-switch isolation, and two sanitized incident replays retaining their actual chunk boundaries/timing. First-content unit tests verify the exact production 240-second boundary with virtual timers, uncooperative adapters, late events, empty deltas and user cancellation. Accelerated-deadline integration tests use a local server and actual pi to exercise pre-header silence, keep-alive-only streams, successful content, retry limits, HTTP cancellation and a workflow-style lifecycle watchdog. Integration tests also prove AG prompt rewriting and other-provider payload equivalence, guard-triggered native retry for tool arguments, text and reasoning over HTTP 200/201, disabled/exhausted retry budgets, request cancellation, and no tool execution. No real API keys are needed.
 

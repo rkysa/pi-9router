@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { defaults, preferences, toolFixFor, validateSettings, validSelector } from "../src/settings.ts";
+import { toolFixFor } from "../src/routing.ts";
+import { defaults, preferences, validateSettings, validSelector } from "../src/settings.ts";
 import { SettingsStore } from "../src/settings-store.ts";
 
 const model = (id: string) => ({ provider: "9router", api: "openai-completions", id });
@@ -34,11 +35,16 @@ test("tool fix: Pi model compat > exact > family > routed OpenAI/Codex default >
 });
 
 test("validate the whole document; do not coerce invalid booleans, timeouts or selectors", () => {
-  for (const v of [null, [], { typo: true }, { toolFix: [] }, { toolFix: { "cx/**": true } }, { toolFix: { "*": false } },
-    { toolFix: { "cx/a": 1 } }, { repetitionGuard: "off" }, ...[0, -1, 0.5, 86_401, Infinity, "180"].map(firstContentTimeoutSeconds => ({ firstContentTimeoutSeconds }))]) {
-    assert.throws(() => validateSettings(v));
-  }
+  const cases: [unknown, RegExp][] = [
+    [null, /Expected a JSON object/], [[], /Expected a JSON object/], [{ typo: true }, /Unrecognized 9router setting/],
+    ...[[], { "cx/**": true }, { "*": false }, { "cx/a": 1 }].map((toolFix): [unknown, RegExp] => [{ toolFix }, /Expected toolFix to map/]),
+    [{ repetitionGuard: "off" }, /Expected repetitionGuard to be a boolean/],
+    [{ impersonate: "gemini" }, /Expected impersonate to be off, codex, claude, antigravity/],
+    ...[0, -1, 0.5, 86_401, Infinity, "180"].map((firstContentTimeoutSeconds): [unknown, RegExp] => [{ firstContentTimeoutSeconds }, /Expected firstContentTimeoutSeconds to be 1–86400/]),
+  ];
+  for (const [value, reason] of cases) assert.throws(() => validateSettings(value), reason, JSON.stringify(value));
   assert.equal(validateSettings({ firstContentTimeoutSeconds: 86_400 }).firstContentTimeoutSeconds, 86_400);
+  assert.deepEqual(validateSettings({ impersonate: "claude", firstContentTimeoutSeconds: null }), { impersonate: "claude", firstContentTimeoutSeconds: null });
 });
 
 function fixture(t: TestContext) {
@@ -56,14 +62,38 @@ test("fresh store does not write on read; distinct sessions merge and see edits 
 });
 test("a malformed file, stale lock or failed validation cannot clobber settings", t => {
   const { store } = fixture(t); store.update(s => { s.antigravityPrompt = false; });
-  writeFileSync(store.path + ".lock", ""); assert.throws(() => store.update(s => { s.webFallback = false; }), /being edited/); unlinkSync(store.path + ".lock");
-  assert.throws(() => store.update(s => { s.firstContentTimeoutSeconds = -1; }));
+  writeFileSync(store.path + ".lock", ""); assert.throws(() => store.update(s => { s.webFallback = false; }), /being edited.*remove the stale lock/); unlinkSync(store.path + ".lock");
+  assert.throws(() => store.update(s => { s.firstContentTimeoutSeconds = -1; }), /Expected firstContentTimeoutSeconds/);
   assert.deepEqual(store.current(), { antigravityPrompt: false });
-  writeFileSync(store.path, "{malformed"); assert.deepEqual(store.current(), { antigravityPrompt: false }); assert.match(store.warning!, /Invalid JSON/);
+  writeFileSync(store.path, "{malformed"); assert.deepEqual(store.current(), { antigravityPrompt: false }); assert.match(store.load().warning!, /Cannot read .*settings\.json: Invalid JSON\. Using last valid settings/);
   assert.throws(() => store.update(s => { s.webFallback = true; }), /Invalid JSON/); assert.equal(readFileSync(store.path, "utf8"), "{malformed");
-  writeFileSync(store.path, "{}"); assert.deepEqual(store.current(), {}); assert.equal(store.warning, undefined);
+  writeFileSync(store.path, "{}"); assert.deepEqual(store.current(), {}); assert.equal(store.load().warning, undefined);
 });
 test("do not follow a settings symlink or replace its target", t => {
   const { store, dir } = fixture(t); const target = join(dir, "actual"); writeFileSync(target, "{}"); symlinkSync(target, store.path);
-  assert.throws(() => store.update(s => { s.webFallback = false; })); assert.equal(readFileSync(target, "utf8"), "{}");
+  assert.throws(() => store.update(s => { s.webFallback = false; }), /ELOOP|symbolic link/); assert.equal(readFileSync(target, "utf8"), "{}");
+});
+
+test("only a small regular file is read, and nothing larger is ever written", t => {
+  const { store } = fixture(t); store.update(s => { s.webFallback = false; });
+  writeFileSync(store.path, JSON.stringify({ toolFix: {} }).padEnd(64 * 1024 + 1));
+  assert.deepEqual(store.load(), { settings: { webFallback: false }, warning: `Cannot read ${store.path}: Expected a regular settings file of at most 64 KiB. Using last valid settings or defaults.` });
+  unlinkSync(store.path); mkdirSync(store.path);
+  assert.match(store.load().warning!, /Expected a regular settings file/);
+  rmSync(store.path, { recursive: true });
+  const many = Object.fromEntries(Array.from({ length: 3000 }, (_, n) => [`model-${n}-with-a-long-alias`, true]));
+  assert.throws(() => store.update(s => { s.toolFix = many; }), /Settings would exceed 64 KiB/);
+  assert.deepEqual(readdirSync(store.path.replace(/\/settings\.json$/, "")), [], "no partial or temp file is left");
+});
+
+test("an unchanged file is not parsed again, but any rewrite is seen", t => {
+  const { store } = fixture(t); store.update(s => { s.repetitionGuard = false; });
+  const first = store.current();
+  assert.equal(store.current(), first, "same file identity reuses the parsed settings");
+  writeFileSync(store.path, JSON.stringify({ repetitionGuard: true }));
+  const later = new Date(Date.now() + 5000); utimesSync(store.path, later, later);
+  assert.deepEqual(store.current(), { repetitionGuard: true });
+  const sameSize = JSON.stringify({ repetitionGuard: false }).padEnd(JSON.stringify({ repetitionGuard: true }).length + 1);
+  writeFileSync(store.path, sameSize);
+  assert.deepEqual(store.current(), { repetitionGuard: false });
 });

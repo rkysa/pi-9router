@@ -1,6 +1,7 @@
 import type { Api, Model, ProviderStreams } from "@earendil-works/pi-ai";
 import { guardProviderStreams } from "./stream-guard.ts";
-import { isRecord, isRouterChat, preferences, toolFixFor, type RouterSettings, type SelectedModel } from "./settings.ts";
+import { isRouterChat, toolFixFor, type SelectedModel } from "./routing.ts";
+import { isRecord, preferences, type RouterSettings } from "./settings.ts";
 
 /** Configure the real serializer per request, after Pi has applied models.json. Never persist compat in the catalog. */
 export function configuredStreams(api: ProviderStreams, read: () => RouterSettings): ProviderStreams {
