@@ -104,7 +104,7 @@ export function renderImpersonation(style: ImpersonateStyle, o: PromptOptions, m
     tools,
     rules,
     skills: visibleSkills(o, declared).map(skillLine[style]).join("\n"),
-    cwd: o.cwd.replace(/\\/g, "/"),
+    cwd: o.cwd.replaceAll("\\", "/"),
     model: used ? renderModel(used) : "",
     platform: process.platform,
     shell: basename(process.env.SHELL || "bash"),

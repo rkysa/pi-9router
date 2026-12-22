@@ -98,7 +98,7 @@ function toTokenCount(value: unknown): number | undefined {
     return count > 0 ? count : undefined;
   }
   if (typeof value !== "string") return undefined;
-  const normalized = value.replace(/,/g, "").trim();
+  const normalized = value.replaceAll(",", "").trim();
   const n = Math.floor(Number(normalized));
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }

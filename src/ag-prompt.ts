@@ -20,7 +20,7 @@ function isBuiltinDocs(block: string): boolean {
   return lines.every((line, index) => {
     if (index >= 1 && index <= 3) {
       const suffix = index === 1 ? "/README.md" : index === 2 ? "/docs" : "/examples (extensions, custom tools, SDK)";
-      const normalized = line.replace(/\\/g, "/");
+      const normalized = line.replaceAll("\\", "/");
       return normalized.startsWith(DOCS_LINES[index]) &&
         normalized.includes("/@earendil-works/pi-coding-agent/") && normalized.endsWith(suffix);
     }

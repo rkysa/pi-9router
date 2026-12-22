@@ -40,7 +40,7 @@ export function parseEdit(args: string[], model?: SelectedModel): { describe: st
   if (key === "retry" || key === "retries") throw new Error("Retries are controlled by Pi’s settings.json (retry.enabled and retry.maxRetries), not by this extension.");
   if (!value || args.length > (key === "tool-fix" ? 3 : 2)) throw new Error(help);
   if (key === "first-content-timeout") {
-    const seconds = /^\d+s?$/.test(value) ? Number.parseInt(value, 10) : NaN;
+    const seconds = /^\d+s?$/.test(value) ? Number.parseInt(value, 10) : Number.NaN;
     if (value !== "default" && value !== "off" && !validTimeout(seconds)) throw new Error(`Use 1–${maxTimeoutSeconds} whole seconds (e.g. 180s), off, or default.`);
     return { describe: `first-content-timeout: ${value}`, apply(s) {
       if (value === "default") delete s.firstContentTimeoutSeconds; else s.firstContentTimeoutSeconds = value === "off" ? null : seconds;
