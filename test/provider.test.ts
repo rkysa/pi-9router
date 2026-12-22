@@ -67,7 +67,7 @@ test("reads new top-level limit aliases, clamps output and ignores invalid neste
 });
 
 test("discovery honors pi's effective endpoint, credential and signal", async () => {
-  const ctx = refreshContext({ baseUrl: "https://override.example/", credential: { type: "api_key", key: "test-key" } });
+  const ctx = refreshContext({ baseUrl: "https://override.example//", credential: { type: "api_key", key: "test-key" } });
   globalThis.fetch = async (input, init) => {
     assert.equal(String(input), "https://override.example/v1/models");
     assert.equal(init?.signal, ctx.signal);

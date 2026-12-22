@@ -53,7 +53,10 @@ function modelsJsonPath(): string {
 
 /** Ensure the OpenAI-compatible base URL ends with /v1. */
 function normalizeBaseUrl(url: string): string {
-  const trimmed = url.trim().replace(/\/+$/, "");
+  let trimmed = url.trim();
+  while (trimmed.endsWith("/")) {
+    trimmed = trimmed.slice(0, -1);
+  }
   return trimmed.endsWith("/v1") ? trimmed : `${trimmed}/v1`;
 }
 
@@ -95,7 +98,7 @@ function toTokenCount(value: unknown): number | undefined {
     return count > 0 ? count : undefined;
   }
   if (typeof value !== "string") return undefined;
-  const normalized = value.replace(/,/g, "").trim();
+  const normalized = value.replaceAll(",", "").trim();
   const n = Math.floor(Number(normalized));
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }

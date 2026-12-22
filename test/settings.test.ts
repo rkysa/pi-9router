@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import fs from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
@@ -62,6 +64,26 @@ test("a malformed file, stale lock or failed validation cannot clobber settings"
   writeFileSync(store.path, "{malformed"); assert.deepEqual(store.current(), { antigravityPrompt: false }); assert.match(store.warning!, /Invalid JSON/);
   assert.throws(() => store.update(s => { s.webFallback = true; }), /Invalid JSON/); assert.equal(readFileSync(store.path, "utf8"), "{malformed");
   writeFileSync(store.path, "{}"); assert.deepEqual(store.current(), {}); assert.equal(store.warning, undefined);
+});
+test("a failed save reports its own error and leaves no temporary file or lock", t => {
+  const { store, dir } = fixture(t);
+  assert.throws(() => store.update(s => { s.webFallback = false; mkdirSync(store.path); }), /rename/);
+  assert.deepEqual(readdirSync(dir), ["settings.json"]);
+});
+test("a failed cleanup does not hide why the save failed", t => {
+  const { store, dir } = fixture(t); const renameError = new Error("rename failed"); const cleanupError = new Error("cleanup failed");
+  const unlink = fs.unlinkSync;
+  t.mock.method(fs, "renameSync", () => { throw renameError; });
+  t.mock.method(fs, "unlinkSync", (path: fs.PathLike) => { if (String(path).endsWith(".tmp")) throw cleanupError; unlink(path); });
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  assert.throws(() => store.update(s => { s.webFallback = false; }), (error: unknown) => {
+    assert.ok(error instanceof AggregateError);
+    assert.match(error.message, /^rename failed \(temporary file left behind: /);
+    assert.equal(error.cause, renameError); assert.deepEqual(error.errors, [renameError, cleanupError]);
+    return true;
+  });
+  assert.equal(readdirSync(dir).some(name => name.endsWith(".lock")), false);
 });
 test("do not follow a settings symlink or replace its target", t => {
   const { store, dir } = fixture(t); const target = join(dir, "actual"); writeFileSync(target, "{}"); symlinkSync(target, store.path);

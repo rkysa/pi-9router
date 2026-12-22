@@ -56,7 +56,16 @@ export class SettingsStore {
       try {
         try { writeFileSync(out, json); } finally { closeSync(out); }
         renameSync(tmp, this.path);
-      } finally { try { unlinkSync(tmp); } catch (error) { if (!hasCode(error, "ENOENT")) throw error; } }
+      } catch (error) {
+        try {
+          unlinkSync(tmp);
+        } catch (cleanupError) {
+          // Lead with why the save failed; the leftover temporary file is secondary.
+          const reason = error instanceof Error ? error.message : "Settings save failed";
+          throw new AggregateError([error, cleanupError], `${reason} (temporary file left behind: ${tmp})`, { cause: error });
+        }
+        throw error;
+      }
       this.lastGood = next;
       this.warning = undefined;
     } finally { try { closeSync(fd); } finally { unlinkSync(lock); } }
