@@ -31,7 +31,7 @@ export class StreamDegenerationDetector {
   private candidate?: { since: number; chars: number; deltas: number; pattern: string; kind: string };
 
   observe(delta: string, now: number): boolean {
-    if (!delta) return false;
+    if (!delta) { return false; }
     this.total += delta.length;
     this.deltas++;
     this.tail = (this.tail + delta).slice(-WINDOW);
@@ -39,7 +39,7 @@ export class StreamDegenerationDetector {
     let kind = "invisible";
     if (this.total >= 1024 && this.tail.length >= INVISIBLE_WINDOW) {
       const unit = minimalCycle(this.tail.slice(-INVISIBLE_WINDOW));
-      if (unit && isInvisibleCycle(unit)) pattern = unit;
+      if (unit && isInvisibleCycle(unit)) { pattern = unit; }
     }
     if (!pattern && this.total >= 4096 && this.tail.length === WINDOW) {
       const unit = minimalCycle(this.tail);
@@ -67,8 +67,8 @@ function minimalCycle(text: string): string | undefined {
   const prefix = new Uint16Array(text.length);
   for (let i = 1; i < text.length; i++) {
     let j = prefix[i - 1];
-    while (j > 0 && text[i] !== text[j]) j = prefix[j - 1];
-    if (text[i] === text[j]) j++;
+    while (j > 0 && text[i] !== text[j]) { j = prefix[j - 1]; }
+    if (text[i] === text[j]) { j++; }
     prefix[i] = j;
   }
   const period = text.length - prefix[text.length - 1];
@@ -76,7 +76,7 @@ function minimalCycle(text: string): string | undefined {
 }
 
 function isInvisibleCycle(unit: string): boolean {
-  if (/^[\u200b\u200c]+$/.test(unit)) return true;
+  if (/^[\u200b\u200c]+$/.test(unit)) { return true; }
   // A rotated raw-JSON cycle may begin/end midway through \u200b. Align a
   // repeated sample at an escape boundary before validating every character.
   const sample = unit.repeat(4);
@@ -109,7 +109,7 @@ export function guardProviderStreams(
         parent?.removeEventListener("abort", abort);
       };
       const failImmediately = (errorMessage: string) => {
-        if (terminal) return;
+        if (terminal) { return; }
         terminal = true;
         cleanup();
         // Snapshot before abort: an uncooperative adapter may keep mutating its
@@ -126,8 +126,8 @@ export function guardProviderStreams(
         output.end();
       };
       const abort = () => failImmediately("Request cancelled");
-      if (parent?.aborted) abort();
-      else parent?.addEventListener("abort", abort, { once: true });
+      if (parent?.aborted) { abort(); }
+      else { parent?.addEventListener("abort", abort, { once: true }); }
       // Arm before native setup, not after HTTP headers or an SSE start event.
       if (!terminal && firstContentTimeoutSeconds !== null) {
         cancelDeadline = schedule(() => failImmediately(timeoutError(firstContentTimeoutSeconds)), firstContentTimeoutSeconds * 1000);
@@ -150,15 +150,15 @@ export function guardProviderStreams(
         };
         try {
           for await (const event of inner) {
-            if (terminal) break; // late events after deadline/cancellation are discarded
+            if (terminal) { break; } // late events after deadline/cancellation are discarded
             if (event.type === "done" || event.type === "error") {
-              if (tripped) finish(event.type === "done" ? event.message : event.error);
+              if (tripped) { finish(event.type === "done" ? event.message : event.error); }
               else { output.push(event); terminal = true; }
               break;
             }
             partial = event.partial;
-            if (tripped) continue;
-            if (event.type === "start") detectors?.clear();
+            if (tripped) { continue; }
+            if (event.type === "start") { detectors?.clear(); }
             if (event.type === "toolcall_start" || event.type === "text_start" || event.type === "thinking_start") {
               detectors?.delete(`${event.type.replace("_start", "_delta")}:${event.contentIndex}`);
             }
@@ -181,20 +181,24 @@ export function guardProviderStreams(
             }
             output.push(event);
           }
-          if (!terminal && !partial) throw new Error("upstream_stream_read_error: stream ended without terminal event");
+          if (!terminal && !partial) { throw new Error("upstream_stream_read_error: stream ended without terminal event"); }
           if (!terminal && partial) {
-            if (tripped) finish(partial);
-            else output.push({ type: "error", reason: parent?.aborted ? "aborted" : "error", error: {
-              ...partial, stopReason: parent?.aborted ? "aborted" : "error", errorMessage: "upstream_stream_read_error: stream ended without terminal event",
-            } });
+            if (tripped) { finish(partial); }
+            else {
+              output.push({ type: "error", reason: parent?.aborted ? "aborted" : "error", error: {
+                ...partial, stopReason: parent?.aborted ? "aborted" : "error", errorMessage: "upstream_stream_read_error: stream ended without terminal event",
+              } });
+            }
           }
         } catch (error) {
-          if (terminal) return;
+          if (terminal) { return; }
           if (partial) {
-            if (tripped) finish(partial);
-            else output.push({ type: "error", reason: parent?.aborted ? "aborted" : "error", error: {
-              ...partial, stopReason: parent?.aborted ? "aborted" : "error", errorMessage: String(error),
-            } });
+            if (tripped) { finish(partial); }
+            else {
+              output.push({ type: "error", reason: parent?.aborted ? "aborted" : "error", error: {
+                ...partial, stopReason: parent?.aborted ? "aborted" : "error", errorMessage: String(error),
+              } });
+            }
           } else {
             // Native adapter normally emits its own setup error, but ensure result()
             // still settles if a custom stream unexpectedly throws before start.

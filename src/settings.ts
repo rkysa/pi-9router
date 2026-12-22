@@ -38,7 +38,7 @@ export function validTimeout(seconds: unknown): seconds is number {
 }
 
 export function validateSettings(value: unknown): RouterSettings {
-  if (!isRecord(value)) throw new Error("Expected a JSON object.");
+  if (!isRecord(value)) { throw new Error("Expected a JSON object."); }
   for (const [key, v] of Object.entries(value)) {
     switch (key) {
       case "toolFix":
@@ -47,13 +47,13 @@ export function validateSettings(value: unknown): RouterSettings {
         }
         break;
       case "firstContentTimeoutSeconds":
-        if (v !== null && !validTimeout(v)) throw new Error(`Expected firstContentTimeoutSeconds to be 1–${maxTimeoutSeconds}, or null for off.`);
+        if (v !== null && !validTimeout(v)) { throw new Error(`Expected firstContentTimeoutSeconds to be 1–${maxTimeoutSeconds}, or null for off.`); }
         break;
       case "antigravityPrompt": case "repetitionGuard": case "webFallback":
-        if (typeof v !== "boolean") throw new Error(`Expected ${key} to be a boolean.`);
+        if (typeof v !== "boolean") { throw new Error(`Expected ${key} to be a boolean.`); }
         break;
       case "impersonate":
-        if (!isImpersonateSetting(v)) throw new Error("Expected impersonate to be off, codex, claude or antigravity.");
+        if (!isImpersonateSetting(v)) { throw new Error("Expected impersonate to be off, codex, claude or antigravity."); }
         break;
       default: throw new Error("Unrecognized 9router setting; check the file before editing.");
     }
@@ -76,14 +76,14 @@ export function savedToolRule(s: RouterSettings, id: string) {
 
 /** Shared by request handling and the panel's preview of what resetting a model will do. */
 export function familyToolFix(s: RouterSettings, family?: typeof families[number]) {
-  if (!family) return { enabled: false, source: "no rule for this route" };
+  if (!family) { return { enabled: false, source: "no rule for this route" }; }
   const saved = savedToolRule(s, family);
   return saved === undefined ? { enabled: true, source: `default for ${family}` } : { enabled: saved, source: `your rule for ${family}` };
 }
 
 /** Pi already merges provider, model and modelOverrides compat. Never overwrite an explicit flag. */
 export function toolFixFor(settings: RouterSettings, model?: SelectedModel): { enabled: boolean; source: string; managedByPi?: true } {
-  if (!isRouterChat(model)) return { enabled: false, source: "not a 9router Chat Completions model" };
+  if (!isRouterChat(model)) { return { enabled: false, source: "not a 9router Chat Completions model" }; }
   const compat = model.compat;
   if (compat && "supportsStrictMode" in compat && typeof compat.supportsStrictMode === "boolean") {
     return { enabled: compat.supportsStrictMode, source: "set in models.json", managedByPi: true };

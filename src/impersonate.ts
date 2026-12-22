@@ -46,7 +46,7 @@ function toolsAndRules(o: PromptOptions) {
   const rules: string[] = [];
   const add = (rule: string) => {
     const r = rule.trim();
-    if (r && !rules.includes(r) && !PI_STYLE_RULES.has(r)) rules.push(r);
+    if (r && !rules.includes(r) && !PI_STYLE_RULES.has(r)) { rules.push(r); }
   };
   const has = (name: string) => declared.includes(name);
   if ((has("bash") || has("powershell")) && !has("grep") && !has("find") && !has("ls")) {
@@ -54,8 +54,8 @@ function toolsAndRules(o: PromptOptions) {
       : has("powershell") ? "Use PowerShell for file operations like listing, searching, and finding files"
       : "Use bash for file operations like ls, rg, find");
   }
-  for (const name of declared) for (const rule of o.toolGuidelines[name] ?? []) add(rule);
-  for (const rule of o.promptGuidelines) add(rule);
+  for (const name of declared) { for (const rule of o.toolGuidelines[name] ?? []) { add(rule); } }
+  for (const rule of o.promptGuidelines) { add(rule); }
   return { tools, rules: rules.map(r => `- ${r}`).join("\n"), declared };
 }
 
@@ -85,7 +85,7 @@ function template(style: ImpersonateStyle): string {
 export function fill(text: string, values: Record<string, string>): string {
   const blocks = text.replace(/\{\{#(\w+)\}\}\n([^]*?)\{\{\/\1\}\}\n/g, (_m, name: string, body: string) => values[name] ? body : "");
   const filled = blocks.replace(/\{\{(\w+)\}\}/g, (m, name: string) => {
-    if (!(name in values)) throw new Error(`Unknown impersonation placeholder ${m}`);
+    if (!(name in values)) { throw new Error(`Unknown impersonation placeholder ${m}`); }
     return values[name];
   });
   return filled.replace(/\n{3,}/g, "\n\n").trim();
@@ -117,7 +117,7 @@ export function renderImpersonation(style: ImpersonateStyle, o: PromptOptions, m
  * Never overrides a prompt the user or another extension supplied.
  */
 export function applyImpersonation(style: ImpersonateStyle, o: PromptOptions, model?: PromptModel): "applied" | "custom-prompt" {
-  if (o.customPrompt || o.forceSystemPrompt !== undefined) return "custom-prompt";
+  if (o.customPrompt || o.forceSystemPrompt !== undefined) { return "custom-prompt"; }
   o.customPrompt = renderImpersonation(style, o, model);
   // Skills are now listed in the vendor's format; Pi would otherwise list them a second time.
   o.skills = [];

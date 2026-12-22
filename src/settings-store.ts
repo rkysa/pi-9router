@@ -17,10 +17,10 @@ export class SettingsStore {
   private read(): RouterSettings {
     let fd: number;
     try { fd = openSync(this.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
-    catch (error) { if (hasCode(error, "ENOENT")) return {}; throw error; }
+    catch (error) { if (hasCode(error, "ENOENT")) { return {}; } throw error; }
     try {
       const file = fstatSync(fd);
-      if (!file.isFile() || file.size > maxBytes) throw new Error("Expected a regular settings file of at most 64 KiB.");
+      if (!file.isFile() || file.size > maxBytes) { throw new Error("Expected a regular settings file of at most 64 KiB."); }
       const raw = readFileSync(fd, "utf8");
       let parsed: unknown;
       try { parsed = JSON.parse(raw); } catch { throw new Error("Invalid JSON."); }
@@ -42,7 +42,7 @@ export class SettingsStore {
     let fd: number;
     try { fd = openSync(lock, "wx", 0o600); }
     catch (error) {
-      if (hasCode(error, "EEXIST")) throw new Error(`Settings are being edited. Retry; if no writer is running, remove the stale lock: ${lock}`);
+      if (hasCode(error, "EEXIST")) { throw new Error(`Settings are being edited. Retry; if no writer is running, remove the stale lock: ${lock}`); }
       throw error;
     }
     try {
@@ -50,7 +50,7 @@ export class SettingsStore {
       change(next);
       validateSettings(next);
       const json = JSON.stringify(next, null, 2) + "\n";
-      if (Buffer.byteLength(json) > maxBytes) throw new Error("Settings would exceed 64 KiB.");
+      if (Buffer.byteLength(json) > maxBytes) { throw new Error("Settings would exceed 64 KiB."); }
       const tmp = `${this.path}.${randomUUID()}.tmp`;
       const out = openSync(tmp, "wx", 0o600);
       try {
