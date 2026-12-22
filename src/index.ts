@@ -51,9 +51,9 @@ export function validApiKey(input: string): string {
 }
 
 /** One request-payload rewrite: returns the replacement payload, or undefined to leave it unchanged. */
-type PayloadRewrite = (payload: unknown, model: SelectedModel, settings: RouterSettings) => unknown | undefined;
+type PayloadRewrite = (payload: unknown, model: SelectedModel, settings: RouterSettings) => unknown;
 
-export default function (pi: ExtensionAPI): void {
+export default function ninerouterExtension(pi: ExtensionAPI): void {
   const store = new SettingsStore(join(getAgentDir(), "9router-settings.json"));
   const provider = createProvider<"openai-completions">({
     id: PROVIDER_ID,

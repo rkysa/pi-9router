@@ -27,8 +27,14 @@ interface Page {
 }
 
 /** The saved value as an editor choice. */
-const storedChoice = (stored: boolean | undefined): Tri => stored === undefined ? "default" : stored ? "on" : "off";
-const storedDuration = (stored: number | null | undefined) => stored === undefined ? "default" : stored === null ? "off" : "custom";
+function storedChoice(stored: boolean | undefined): Tri {
+  if (stored === undefined) { return "default"; }
+  return stored ? "on" : "off";
+}
+function storedDuration(stored: number | null | undefined) {
+  if (stored === undefined) { return "default"; }
+  return stored === null ? "off" : "custom";
+}
 
 const editorHintRows = (capacity: number) => Math.max(0, Math.min(layout.maxEditorHintRows, capacity - layout.editorReservedRows));
 
@@ -49,8 +55,8 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
       notice = view.warning ?? defaultNotice;
       error = !!view.warning;
     }
-    function commit(edit: SettingEdit, label: string) {
-      save(edit); // On error, keep the editor and the user's input on screen.
+    function commit(change: SettingEdit, label: string) {
+      save(change); // On error, keep the editor and the user's input on screen.
       view = load();
       pages.length = 0;
       notice = view.warning ?? `${label} saved. Applies on the next request.`;

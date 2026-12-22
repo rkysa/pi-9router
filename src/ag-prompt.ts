@@ -48,7 +48,7 @@ function rewriteSystem(text: string): string {
 }
 
 /** Undefined means no replacement; never mutate the input or shared prompt state. */
-export function rewriteAgPayload(payload: unknown, model?: SelectedModel): unknown | undefined {
+export function rewriteAgPayload(payload: unknown, model?: SelectedModel): unknown {
   if (!isRouterChat(model) || !isAgRoute(model.id) || !isRecord(payload) || !Array.isArray(payload.messages)) { return undefined; }
   // The adapter emits the current system prompt first. Never rewrite history.
   const first: unknown = payload.messages[0];

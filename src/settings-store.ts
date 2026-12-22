@@ -7,6 +7,20 @@ const maxBytes = 64 * 1024;
 const maxLabel = `${maxBytes / 1024} KiB`;
 const hasCode = (error: unknown, code: string) => error instanceof Error && "code" in error && error.code === code;
 
+/** Clean up after a failed step, leading with why it failed; a leftover file is secondary. */
+function failAfter(error: unknown, cleanup: () => void, leftover: string): never {
+  try { cleanup(); } catch (cleanupError) {
+    const reason = error instanceof Error ? error.message : "Settings save failed";
+    throw new AggregateError([error, cleanupError], `${reason} (${leftover})`, { cause: error });
+  }
+  throw error;
+}
+
+/** A lock already removed by hand must not turn a successful save into a failure. */
+function removeLock(lock: string): void {
+  try { unlinkSync(lock); } catch (error) { if (!hasCode(error, "ENOENT")) { throw error; } }
+}
+
 /** Settings plus why they may be stale: the warning travels with the value it describes. */
 export interface SettingsSnapshot { settings: RouterSettings; warning?: string }
 
@@ -73,35 +87,27 @@ export class SettingsStore implements SettingsSource {
       if (hasCode(error, "EEXIST")) { throw new Error(`Settings are being edited. Retry; if no writer is running, remove the stale lock: ${lock}`); }
       throw error;
     }
+    const release = () => { try { closeSync(fd); } finally { removeLock(lock); } };
+    try { this.save(change); }
+    catch (error) { failAfter(error, release, `lock left behind: ${lock}`); }
+    release();
+  }
+
+  /** The locked part of `update`. */
+  private save(change: (settings: RouterSettings) => void): void {
+    // Never reuse the cached object here: `change` mutates it, and a failed validation must leave lastGood intact.
+    const next = this.read(false).settings;
+    change(next);
+    validateSettings(next);
+    const json = JSON.stringify(next, null, 2) + "\n";
+    if (Buffer.byteLength(json) > maxBytes) { throw new Error(`Settings would exceed ${maxLabel}.`); }
+    const tmp = `${this.path}.${randomUUID()}.tmp`;
+    const out = openSync(tmp, "wx", 0o600);
     try {
-      // Never reuse the cached object here: `change` mutates it, and a failed validation must leave lastGood intact.
-      const next = this.read(false).settings;
-      change(next);
-      validateSettings(next);
-      const json = JSON.stringify(next, null, 2) + "\n";
-      if (Buffer.byteLength(json) > maxBytes) { throw new Error(`Settings would exceed ${maxLabel}.`); }
-      const tmp = `${this.path}.${randomUUID()}.tmp`;
-      const out = openSync(tmp, "wx", 0o600);
-      try {
-        try { writeFileSync(out, json); } finally { closeSync(out); }
-        renameSync(tmp, this.path);
-      } catch (error) {
-        try {
-          unlinkSync(tmp);
-        } catch (cleanupError) {
-          // Lead with why the save failed; the leftover temporary file is secondary.
-          const reason = error instanceof Error ? error.message : "Settings save failed";
-          throw new AggregateError([error, cleanupError], `${reason} (temporary file left behind: ${tmp})`, { cause: error });
-        }
-        throw error;
-      }
-      this.lastGood = next;
-      this.stamp = undefined; // the next load re-stats the renamed file
-    } finally {
-      try { closeSync(fd); } finally {
-        // A lock removed by hand must not replace the real result (or turn a successful save into a failure).
-        try { unlinkSync(lock); } catch (error) { if (!hasCode(error, "ENOENT")) { throw error; } }
-      }
-    }
+      try { writeFileSync(out, json); } finally { closeSync(out); }
+      renameSync(tmp, this.path);
+    } catch (error) { failAfter(error, () => unlinkSync(tmp), `temporary file left behind: ${tmp}`); }
+    this.lastGood = next;
+    this.stamp = undefined; // the next load re-stats the renamed file
   }
 }

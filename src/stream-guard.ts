@@ -131,6 +131,9 @@ type ContentDelta = Extract<AssistantMessageEvent, { type: "text_delta" | "think
 const isContentDelta = (event: AssistantMessageEvent): event is ContentDelta =>
   event.type === "text_delta" || event.type === "thinking_delta" || event.type === "toolcall_delta";
 
+type TerminalEvent = Extract<AssistantMessageEvent, { type: "done" | "error" }>;
+const isTerminalEvent = (event: AssistantMessageEvent): event is TerminalEvent => event.type === "done" || event.type === "error";
+
 /** A zero-usage assistant message for failures that happen before the adapter produced one. */
 function emptyMessage(model: Model<Api>, timestamp: number): AssistantMessage {
   return {
@@ -192,49 +195,52 @@ export function guardProviderStreams(
       try { inner = stream(model, context, { ...options, signal: controller.signal }); }
       catch (error) { cleanup(); throw error; }
 
-      void (async () => {
-        const monitor = repetitionGuard ? new RepetitionMonitor() : undefined;
-        let tripped = false;
-        /** A tripped response is discarded: report the fixed repetition error, never the generated text's own outcome. */
-        const finishTripped = (message: AssistantMessage) => {
-          output.push(errorEvent({ ...message, content: structuredClone(message.content) }, parent?.aborted ? CANCELLED : REPETITION_ERROR));
-          terminal = true;
-        };
-        try {
-          for await (const event of inner) {
-            if (terminal) { break; } // late events after deadline/cancellation are discarded
-            if (event.type === "done" || event.type === "error") {
-              if (tripped) { finishTripped(event.type === "done" ? event.message : event.error); }
-              else { output.push(event); terminal = true; }
-              break;
-            }
-            partial = event.partial;
-            if (tripped) { continue; }
-            // Only actual content disarms the first-content deadline. Start,
-            // empty deltas, response headers and SSE comments do not qualify.
-            if (isContentDelta(event) && event.delta.length > 0) { cancelDeadline?.(); cancelDeadline = undefined; }
-            if (monitor?.observe(event, now) && !parent?.aborted) {
-              tripped = true;
-              controller.abort(new Error(REPETITION_ERROR));
-              continue;
-            }
-            output.push(event);
-          }
-          if (!terminal) {
-            if (!partial) { throw new Error(ENDED_WITHOUT_TERMINAL); }
-            if (tripped) { finishTripped(partial); }
-            else { output.push(errorEvent(partial, ENDED_WITHOUT_TERMINAL)); }
-          }
-        } catch (error) {
-          if (terminal) { return; }
-          if (partial && tripped) { finishTripped(partial); }
-          // Native adapter normally emits its own setup error, but ensure result()
-          // still settles if a custom stream unexpectedly throws before start.
-          else { output.push(errorEvent(partial ?? emptyMessage(model, Date.now()), String(error))); }
-        } finally {
-          cleanup();
-          output.end();
+      const monitor = repetitionGuard ? new RepetitionMonitor() : undefined;
+      let tripped = false;
+      const finish = (event: AssistantMessageEvent) => { terminal = true; output.push(event); };
+      /** A tripped response is discarded: report the fixed repetition error, never the generated text's own outcome. */
+      const trippedEvent = (message: AssistantMessage) =>
+        errorEvent({ ...message, content: structuredClone(message.content) }, parent?.aborted ? CANCELLED : REPETITION_ERROR);
+
+      /** Pass one non-terminal event on, unless the response has been discarded. */
+      const relay = (event: Exclude<AssistantMessageEvent, TerminalEvent>) => {
+        partial = event.partial;
+        if (tripped) { return; }
+        // Only actual content disarms the first-content deadline. Start,
+        // empty deltas, response headers and SSE comments do not qualify.
+        if (isContentDelta(event) && event.delta.length > 0) { cancelDeadline?.(); cancelDeadline = undefined; }
+        if (monitor?.observe(event, now) && !parent?.aborted) {
+          tripped = true;
+          controller.abort(new Error(REPETITION_ERROR));
+          return;
         }
+        output.push(event);
+      };
+      const settle = (event: TerminalEvent) => {
+        const message = event.type === "done" ? event.message : event.error;
+        finish(tripped ? trippedEvent(message) : event);
+      };
+      const settleWithoutTerminal = () => {
+        if (!partial) { throw new Error(ENDED_WITHOUT_TERMINAL); }
+        finish(tripped ? trippedEvent(partial) : errorEvent(partial, ENDED_WITHOUT_TERMINAL));
+      };
+      // Native adapter normally emits its own setup error, but ensure result()
+      // still settles if a custom stream unexpectedly throws before start.
+      const settleThrown = (error: unknown) =>
+        finish(partial && tripped ? trippedEvent(partial) : errorEvent(partial ?? emptyMessage(model, Date.now()), String(error)));
+
+      const pump = async () => {
+        for await (const event of inner) {
+          if (terminal) { return; } // late events after deadline/cancellation are discarded
+          if (isTerminalEvent(event)) { settle(event); return; }
+          relay(event);
+        }
+        if (!terminal) { settleWithoutTerminal(); }
+      };
+      void (async () => {
+        try { await pump(); }
+        catch (error) { if (!terminal) { settleThrown(error); } }
+        finally { cleanup(); output.end(); }
       })();
       return output;
     }) as T;

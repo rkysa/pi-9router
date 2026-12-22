@@ -141,7 +141,7 @@ export async function fetchModels(context: RefreshModelsContext): Promise<readon
   const headers: Record<string, string> = { Accept: "application/json" };
 
   const credential = context.credential;
-  const key = credential && credential.type === "api_key" ? credential.key : undefined;
+  const key = credential?.type === "api_key" ? credential.key : undefined;
   if (key) {
     headers.Authorization = `Bearer ${key}`;
   }

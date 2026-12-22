@@ -16,7 +16,7 @@ Verified against **pi 1.5.2** (`@earendil-works/pi-coding-agent` / `pi-ai`) and 
 - **Router capability discovery** for reasoning, images, context/output limits, and supported thinking levels (including `xhigh` / `max` when advertised)
 - **`models.json` `modelOverrides`** are honored (reasoning, input types, context window, etc.)
 - **`ninerouter_web_search` / `ninerouter_web_fetch`** discover available web providers and fall back on provider errors, timeouts and error bodies; cancellation stops requests and fallback
-- **Untrusted-content fencing**: page text and search results reach the model inside `<untrusted_web_content source="…">` markers, with a tool guideline to treat them as data, never as instructions
+- **Untrusted-content fencing**: page text and search results reach the model inside `<untrusted_web_content>` markers, with a tool guideline to treat them as data, never as instructions
 - **Bounded tool output**: results over Pi's limits (2000 lines or 50 KB) are truncated, with the full output saved to a private per-session temporary directory that is removed when Pi exits
 
 ## Install

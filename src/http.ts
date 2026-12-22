@@ -33,19 +33,14 @@ export async function readCapped(response: Response, max = MAX_RESPONSE_BYTES): 
     throw tooLarge();
   }
   if (!response.body) { return ""; }
-  const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let size = 0;
   let text = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) { break; }
-    size += value.byteLength;
-    if (size > max) {
-      await reader.cancel().catch(() => {});
-      throw tooLarge();
-    }
-    text += decoder.decode(value, { stream: true });
+  // Leaving the loop early also cancels the rest of the body.
+  for await (const chunk of response.body) {
+    size += chunk.byteLength;
+    if (size > max) { throw tooLarge(); }
+    text += decoder.decode(chunk, { stream: true });
   }
   return text + decoder.decode();
 }

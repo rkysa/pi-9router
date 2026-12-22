@@ -88,22 +88,30 @@ export function parseArgs(args: string[], model?: SelectedModel): SettingEdit {
 
 export function describeEdit(edit: SettingEdit): string {
   if (edit.key === "tool-fix") { return `tool-fix ${edit.scope}: ${edit.value}`; }
-  if (edit.key === "first-content-timeout") { return `first-content-timeout: ${typeof edit.value === "number" ? `${edit.value}s` : edit.value}`; }
+  if (edit.key === "first-content-timeout") {
+    const limit = typeof edit.value === "number" ? `${edit.value}s` : edit.value;
+    return `first-content-timeout: ${limit}`;
+  }
   return `${edit.key}: ${edit.value}`;
 }
 
+function applyToolRule(s: RouterSettings, id: string, value: Tri): void {
+  if (value !== "default") { s.toolFix = { ...s.toolFix, [id]: value === "on" }; return; }
+  if (!s.toolFix) { return; }
+  delete s.toolFix[id];
+  if (!Object.keys(s.toolFix).length) { delete s.toolFix; }
+}
+
+function applyTimeout(s: RouterSettings, value: number | "off" | "default"): void {
+  if (value === "default") { delete s.firstContentTimeoutSeconds; }
+  else { s.firstContentTimeoutSeconds = value === "off" ? null : value; }
+}
+
 export function applyEdit(edit: SettingEdit, s: RouterSettings): void {
-  if (edit.key === "tool-fix") {
-    const { scope: id, value } = edit;
-    if (value !== "default") { s.toolFix = { ...s.toolFix, [id]: value === "on" }; }
-    else if (s.toolFix) { delete s.toolFix[id]; if (!Object.keys(s.toolFix).length) { delete s.toolFix; } }
-  } else if (edit.key === "first-content-timeout") {
-    if (edit.value === "default") { delete s.firstContentTimeoutSeconds; }
-    else { s.firstContentTimeoutSeconds = edit.value === "off" ? null : edit.value; }
-  } else {
-    const field = switches[edit.key];
-    if (edit.value === "default") { delete s[field]; } else { s[field] = edit.value === "on"; }
-  }
+  if (edit.key === "tool-fix") { applyToolRule(s, edit.scope, edit.value); return; }
+  if (edit.key === "first-content-timeout") { applyTimeout(s, edit.value); return; }
+  const field = switches[edit.key];
+  if (edit.value === "default") { delete s[field]; } else { s[field] = edit.value === "on"; }
 }
 
 type RowId = "tool-fix" | "models" | typeof families[number] | Switch | "first-content-timeout" | "retry" | "impersonate";

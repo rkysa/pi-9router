@@ -223,7 +223,9 @@ async function discover(baseUrl: string, apiKey: string, kind: WebKind, options?
   let models = cached && Date.now() - cached.at < WEB_MODELS_TTL_MS ? cached.models : undefined;
   if (!models) {
     models = (await get_web_models(baseUrl, apiKey, undefined, options)).data;
-    webModelsCache.set(key, { at: Date.now(), models });
+    const now = Date.now();
+    for (const [stale, { at }] of webModelsCache) { if (now - at >= WEB_MODELS_TTL_MS) { webModelsCache.delete(stale); } }
+    webModelsCache.set(key, { at: now, models });
   }
   return models.filter(m => m.kind === kind);
 }
@@ -255,7 +257,7 @@ async function withProviderFallback<T>(
     options?.signal?.throwIfAborted();
     const provider = toProvider(model.id);
     try {
-      return await attempt(provider);
+      return await attempt(provider); // NOSONAR: the next provider is only tried after this one fails
     } catch (err) {
       options?.signal?.throwIfAborted();
       errors.push(`${provider}: ${err instanceof Error ? err.message : String(err)}`);
@@ -286,9 +288,11 @@ async function _do_search(
   const data = await requestJson(`${baseUrl}/search`, { method: "POST", headers: buildHeaders(apiKey, options, true), body: JSON.stringify(body) }, options, options?.timeoutMs ?? WEB_REQUEST_TIMEOUT_MS);
   if (!isRecord(data)) { throw new Error("search response is not a JSON object"); }
   throwBodyError(data);
-  if (!Array.isArray(data.results)) { throw new Error("search response has no results array"); }
+  if (!Array.isArray(data.results)) { throw new TypeError("search response has no results array"); }
+  const results = data.results.filter((r): r is SearchResult => isRecord(r) && typeof r.url === "string");
+  if (data.results.length > 0 && results.length === 0) { throw new Error("search response has only malformed results"); }
   const { error: _, ...result } = data;
-  return { ...result, results: data.results.filter((r): r is SearchResult => isRecord(r) && typeof r.url === "string") } as unknown as WebSearchResponse;
+  return { ...result, results } as unknown as WebSearchResponse;
 }
 
 /**
@@ -315,14 +319,16 @@ export async function web_search(
 }
 
 /** IPv4 ranges a web page fetch never needs: this machine, private networks, link-local (cloud metadata) and CGNAT. */
-const PRIVATE_V4: readonly (readonly [string, number])[] = [
-  ["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8], ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16],
-];
-const v4Number = (address: string) => address.split(".").reduce((n, octet) => n * 256 + Number(octet), 0);
-
 function isPrivateV4(address: string): boolean {
-  const n = v4Number(address);
-  return PRIVATE_V4.some(([base, bits]) => Math.floor(n / 2 ** (32 - bits)) === Math.floor(v4Number(base) / 2 ** (32 - bits)));
+  const [a, b] = address.split(".").map(Number);
+  switch (a) {
+    case 0: case 10: case 127: return true;
+    case 100: return b >= 64 && b <= 127; // CGNAT, /10
+    case 169: return b === 254; // link-local, /16
+    case 172: return b >= 16 && b <= 31; // private, /12
+    case 192: return b === 168; // private, /16
+    default: return false;
+  }
 }
 
 function isPrivateV6(address: string): boolean {
@@ -354,6 +360,12 @@ export function assertPublicHttpUrl(url: string): void {
   if ((family === 4 && isPrivateV4(host)) || (family === 6 && isPrivateV6(host))) { reject(); }
 }
 
+/** A page may have no content or no text, but what is present must be readable. */
+function isFetchContent(content: unknown): boolean {
+  if (content === undefined || content === null) { return true; }
+  return isRecord(content) && (content.text === undefined || content.text === null || typeof content.text === "string");
+}
+
 async function _do_fetch(
   baseUrl: string,
   apiKey: string,
@@ -364,7 +376,8 @@ async function _do_fetch(
   const data = await requestJson(`${baseUrl}/web/fetch`, { method: "POST", headers: buildHeaders(apiKey, options, true), body: JSON.stringify({ model: provider, url }) }, options, options?.timeoutMs ?? WEB_REQUEST_TIMEOUT_MS);
   if (!isRecord(data)) { throw new Error("fetch response is not a JSON object"); }
   throwBodyError(data);
-  if (typeof data.url !== "string") { throw new Error("fetch response has no url"); }
+  if (typeof data.url !== "string") { throw new TypeError("fetch response has no url"); }
+  if (!isFetchContent(data.content)) { throw new TypeError("fetch response has malformed content"); }
   const { error: _, ...result } = data;
   return result as unknown as FetchResult;
 }
