@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Web search, fetch and provider discovery now time out (60 s per attempt, 15 s for discovery), so fallback moves past a hung provider; model discovery also times out after 15 s. Cancellation still stops everything at once.
+- A provider that answers HTTP 200 with an error body, non-JSON or a malformed result now falls back like any other failure. Response bodies over 16 MiB are refused, and error messages quote a short excerpt of the upstream body.
+- `ninerouter_web_fetch` refuses non-http(s) URLs and local, private, link-local and CGNAT addresses before any request.
+- Web content reaches the model inside `<untrusted_web_content>` markers, with a tool guideline to treat it as data. Tool result details keep only metadata, not a second copy of the page.
+- Full outputs of truncated tool results go to one private temporary directory per Pi process, removed on exit. A failed save no longer turns a successful result into an error.
+- Warn once per session when an API key would be sent over plain `http://` to another machine, and when `models.json` cannot be read. Settings warnings and command replies go to stderr when Pi runs without a UI.
+- `/login 9router` trims the pasted key and refuses empty keys or keys containing whitespace. Web tools no longer read `NINE_ROUTER_API_KEY` from the process environment directly; they use what Pi resolved.
+- Impersonation steps aside, with a one-time warning, if Pi's prompt options are not recognized or rendering fails. `/9router-config` lists the current impersonation.
+- The discovered web-provider list is reused for 60 seconds. An unchanged settings file is not parsed again on every request.
+- Internal: split `index.ts` into models, endpoint, routing, web-tools and HTTP helper modules; the settings panel edits settings through typed changes instead of command strings; stricter TypeScript (`verbatimModuleSyntax`, `erasableSyntaxOnly`); broader tests.
+
 ## 0.4.0 - 2026-12-18
 
 - Add `/impersonate off | codex | claude | antigravity`: swap Pi's default system prompt for the Codex, Claude Code or Antigravity prompt, with your tools, rules and skills filled in. `off` restores Pi's original prompt.

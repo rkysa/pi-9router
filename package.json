@@ -37,6 +37,13 @@
     "test:integration": "node --experimental-strip-types --test test/integration/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": ">=24",
+      "onFail": "warn"
+    }
+  },
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "1.5.2",
     "@earendil-works/pi-ai": "1.5.2",

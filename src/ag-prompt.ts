@@ -1,4 +1,7 @@
 /** Request-only compatibility workaround for explicitly selected 9router AG models. */
+import { isAgRoute, isRouterChat, type SelectedModel } from "./routing.ts";
+import { isRecord } from "./settings.ts";
+
 const PI_IDENTITY = "You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.";
 const AG_IDENTITY = "You are a coding assistant running inside a coding agent harness. Help users inspect files, run commands, and modify code.";
 
@@ -44,20 +47,12 @@ function rewriteSystem(text: string): string {
   return AG_IDENTITY + rewritten.slice(PI_IDENTITY.length) + remainder;
 }
 
-function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** Undefined means no replacement; never mutate the input or shared prompt state. */
-export function rewriteAgPayload(
-  payload: unknown,
-  model?: { provider: string; id: string; api: string },
-): unknown | undefined {
-  if (model?.provider !== "9router" || !model.id.startsWith("ag/") ||
-      model.api !== "openai-completions" || !record(payload) || !Array.isArray(payload.messages)) { return undefined; }
+export function rewriteAgPayload(payload: unknown, model?: SelectedModel): unknown {
+  if (!isRouterChat(model) || !isAgRoute(model.id) || !isRecord(payload) || !Array.isArray(payload.messages)) { return undefined; }
   // The adapter emits the current system prompt first. Never rewrite history.
   const first: unknown = payload.messages[0];
-  if (!record(first) || first.role !== "system" || typeof first.content !== "string") { return undefined; }
+  if (!isRecord(first) || first.role !== "system" || typeof first.content !== "string") { return undefined; }
   const content = rewriteSystem(first.content);
   if (content === first.content) { return undefined; }
   return { ...payload, messages: [{ ...first, content }, ...payload.messages.slice(1)] };

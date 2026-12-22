@@ -3,14 +3,13 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { isolatedAgentDir } from "./agent-dir.ts";
-import { applyImpersonation, fill, styles, type PromptOptions } from "../src/impersonate.ts";
+import { applyImpersonation, fill, isPromptOptions, renderImpersonation, type PromptOptions } from "../src/impersonate.ts";
 import { registerImpersonation } from "../src/impersonate-command.ts";
 import { SettingsStore } from "../src/settings-store.ts";
-import { validateSettings } from "../src/settings.ts";
+import { styles, validateSettings, type ImpersonateStyle, type RouterSettings } from "../src/settings.ts";
+import { loadBuildSystemPrompt } from "./pi-system-prompt.ts";
 
-// Pi's real prompt builder (dev dependency), used to check the prompt Pi actually renders.
-const { buildSystemPrompt } = await import(new URL("../node_modules/@earendil-works/pi-coding-agent/dist/core/system-prompt.js", import.meta.url).href) as
-  { buildSystemPrompt(o: object): string };
+const buildSystemPrompt = await loadBuildSystemPrompt();
 
 const model = { id: "gpt-6", name: "GPT 6", provider: "9router" };
 const identity = {
@@ -64,7 +63,7 @@ for (const style of styles) {
 }
 
 test("skills format follows each vendor", () => {
-  const render = (style: typeof styles[number]) => { const o = options(); applyImpersonation(style, o, model); return o.customPrompt!; };
+  const render = (style: ImpersonateStyle) => { const o = options(); applyImpersonation(style, o, model); return o.customPrompt!; };
   assert.match(render("codex"), /^- deploy: Deploy the app \(file: \/skills\/deploy\/SKILL\.md\)$/m);
   assert.match(render("claude"), /^- deploy: Deploy the app \(file: \/skills\/deploy\/SKILL\.md\)$/m);
   assert.match(render("antigravity"), /^- deploy \(\/skills\/deploy\/SKILL\.md\): Deploy the app$/m);
@@ -111,29 +110,91 @@ test("settings accept only off and the three styles", () => {
   assert.throws(() => validateSettings({ impersonate: "gemini" }), /impersonate/);
 });
 
-test("/impersonate saves the choice, applies it, and off restores Pi's prompt", async t => {
-  const dir = isolatedAgentDir(t);
-  const store = new SettingsStore(`${dir}/9router-settings.json`);
+/** /impersonate wired to an in-memory or file store, recording every notice and status. */
+function harness(store: { current(): RouterSettings; update(change: (s: RouterSettings) => void): void }) {
   let command: Parameters<ExtensionAPI["registerCommand"]>[1] | undefined;
-  let handler: ((event: { systemPromptOptions: object }, ctx: object) => void) | undefined;
+  let handler: ((event: { systemPromptOptions: unknown }, ctx: object) => void) | undefined;
   const statuses: (string | undefined)[] = [];
   registerImpersonation({
     registerCommand(_name: string, def: typeof command) { command = def; },
     on(event: string, fn: typeof handler) { if (event === "before_agent_start") handler = fn; },
   } as unknown as ExtensionAPI, store);
-  const notes: string[] = [];
-  const ctx = { hasUI: true, model, ui: { notify(text: string) { notes.push(text); }, setStatus(_k: string, v?: string) { statuses.push(v); } } };
-  const run = () => { const o = options(); handler!({ systemPromptOptions: o }, ctx); return buildSystemPrompt(o); };
+  const notes: { text: string; level: string }[] = [];
+  const ctx = { hasUI: true, model, ui: { notify(text: string, level: string) { notes.push({ text, level }); }, setStatus(_k: string, v?: string) { statuses.push(v); } } };
+  const run = async (arg: string) => { await command!.handler(arg, ctx as unknown as ExtensionCommandContext); return notes.at(-1)!; };
+  const turn = (o: unknown = options()) => { handler!({ systemPromptOptions: o }, ctx); return o; };
+  return { run, turn, notes, statuses };
+}
 
-  assert.ok(run().startsWith("You are a coding assistant running inside pi"));
-  await command!.handler("claude", ctx as unknown as ExtensionCommandContext);
+function memoryStore(initial: RouterSettings = {}) {
+  const settings = { ...initial };
+  return { current: () => settings, update: (change: (s: RouterSettings) => void) => change(settings) };
+}
+
+test("/impersonate saves the choice, applies it, and off restores Pi's prompt", async t => {
+  const store = new SettingsStore(`${isolatedAgentDir(t)}/9router-settings.json`);
+  const { run, turn, statuses } = harness(store);
+  const prompt = () => buildSystemPrompt(turn() as object);
+
+  assert.ok(prompt().startsWith("You are a coding assistant running inside pi"));
+  assert.match((await run("claude")).text, /^Impersonation: claude · the claude system prompt replaces Pi's\. Applies from your next message\.$/);
   assert.equal(store.current().impersonate, "claude");
   assert.equal(statuses.at(-1), "impersonating claude");
-  assert.ok(run().startsWith(identity.claude));
-  await command!.handler("off", ctx as unknown as ExtensionCommandContext);
+  assert.ok(prompt().startsWith(identity.claude));
+  await run("off");
   assert.equal(store.current().impersonate, undefined);
   assert.equal(statuses.at(-1), undefined);
-  assert.equal(run(), buildSystemPrompt(options()));
-  await command!.handler("gemini", ctx as unknown as ExtensionCommandContext);
-  assert.match(notes.at(-1)!, /Usage: \/impersonate/);
+  assert.equal(prompt(), buildSystemPrompt(options()));
+});
+
+test("/impersonate status and invalid choices explain the usage without saving", async () => {
+  const store = memoryStore();
+  const { run } = harness(store);
+  assert.match((await run("")).text, /^Impersonation: Off · Pi's own system prompt\nUsage: \/impersonate off \| codex \| claude \| antigravity \| status$/);
+  assert.match((await run("status")).text, /^Impersonation: Off/);
+  const bad = await run("gemini");
+  assert.equal(bad.level, "error"); assert.match(bad.text, /^Usage: \/impersonate/);
+  assert.deepEqual(store.current(), {});
+});
+
+test("a save failure is reported, not thrown", async () => {
+  const { run } = harness({ current: () => ({}), update: () => { throw new Error("Settings are being edited."); } });
+  const reply = await run("codex");
+  assert.deepEqual(reply, { text: "Settings are being edited.", level: "error" });
+});
+
+test("a custom system prompt is kept, with one warning per choice", async () => {
+  const { run, turn, notes } = harness(memoryStore({ impersonate: "codex" }));
+  const custom = () => ({ ...options(), customPrompt: "MINE" });
+  for (let i = 0; i < 3; i++) assert.equal((turn(custom()) as PromptOptions).customPrompt, "MINE");
+  const warnings = () => notes.filter(n => n.level === "warning");
+  assert.equal(warnings().length, 1); assert.match(warnings()[0].text, /Impersonation \(codex\) skipped: a custom system prompt is set/);
+  await run("claude"); turn(custom());
+  assert.equal(warnings().length, 2, "a new choice warns again");
+});
+
+test("unrecognized prompt options and a broken template leave Pi's prompt, warning once", () => {
+  const { turn, notes } = harness(memoryStore({ impersonate: "claude" }));
+  const foreign = { selectedTools: "read,bash" };
+  turn(foreign); turn(foreign);
+  assert.deepEqual(foreign, { selectedTools: "read,bash" }, "an unknown shape is never modified");
+  assert.deepEqual(notes.map(n => n.text), ["Impersonation (claude) skipped: this Pi version's prompt options are not recognized. Using Pi's prompt."]);
+
+  const broken = harness(memoryStore({ impersonate: "codex" }));
+  const o = options();
+  Object.defineProperty(o, "promptGuidelines", { get() { throw new Error("boom"); }, enumerable: true });
+  broken.turn(o); broken.turn(o);
+  assert.deepEqual(broken.notes.map(n => n.text), ["Impersonation (codex) skipped: boom. Using Pi's prompt."]);
+});
+
+test("the options guard accepts Pi's real shape and rejects partial ones", () => {
+  assert.equal(isPromptOptions(options()), true);
+  for (const bad of [null, [], { ...options(), selectedTools: [1] }, { ...options(), hiddenTools: "x" }, { ...options(), cwd: 1 },
+    { ...options(), skills: [{ name: "x" }] }, { ...options(), toolSnippets: undefined }]) assert.equal(isPromptOptions(bad), false, JSON.stringify(bad));
+});
+
+test("platform, shell and template come from an injectable environment", () => {
+  const env = { platform: "plan9", shell: "rc", template: (style: ImpersonateStyle) => `{{#model}}\n{{model}}\n{{/model}}\n${style} on {{platform}} with {{shell}} in {{cwd}}` };
+  assert.equal(renderImpersonation("codex", { ...options(), cwd: "C:\\work" }, undefined, env), "codex on plan9 with rc in C:/work");
+  assert.equal(renderImpersonation("claude", options(), model, env), "You are powered by the model GPT 6 (id: gpt-6, provider: 9router).\nclaude on plan9 with rc in /work/project");
 });
