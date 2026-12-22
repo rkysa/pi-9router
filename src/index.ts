@@ -97,7 +97,7 @@ function toTokenCount(value: unknown): number | undefined {
     const count = Math.floor(value);
     return count > 0 ? count : undefined;
   }
-  if (typeof value !== "string") return undefined;
+  if (typeof value !== "string") { return undefined; }
   const normalized = value.replaceAll(",", "").trim();
   const n = Math.floor(Number(normalized));
   return Number.isFinite(n) && n > 0 ? n : undefined;
@@ -126,7 +126,7 @@ const MAX_TOKENS_KEYS = [
 function firstTokenCount(entry: RouterModel, keys: string[]): number | undefined {
   for (const key of keys) {
     const count = toTokenCount(entry[key]);
-    if (count !== undefined) return count;
+    if (count !== undefined) { return count; }
   }
   return undefined;
 }
@@ -149,7 +149,7 @@ function thinkingLevelMap(entry: RouterModel): ThinkingLevelMap | undefined {
   if (advertised.includes("thinking") && !levels.some((level) => level !== "off" && mapping[level])) {
     mapping.high = "high"; // 9router normalizes any enabled effort to binary thinking.
   }
-  if (entry.capabilities?.thinkingCanDisable === false) mapping.off = null;
+  if (entry.capabilities?.thinkingCanDisable === false) { mapping.off = null; }
   // Unknown future-only levels must not leave pi with zero selectable levels.
   return Object.values(mapping).some((value) => value !== null) ? mapping : undefined;
 }
@@ -231,7 +231,7 @@ export async function fetchModels(context: RefreshModelsContext): Promise<readon
 /** Keep large pages out of the model context while preserving the complete text. */
 async function toolText(text: string): Promise<string> {
   const truncated = truncateHead(text);
-  if (!truncated.truncated) return text;
+  if (!truncated.truncated) { return text; }
   const directory = await mkdtemp(join(tmpdir(), "pi-9router-"));
   const path = join(directory, "output.txt");
   await writeFile(path, text, { mode: 0o600 });
@@ -255,9 +255,9 @@ export default function (pi: ExtensionAPI) {
           return { type: "api_key", key };
         },
         async resolve({ ctx, credential }) {
-          if (credential?.key) return { auth: { apiKey: credential.key }, source: "stored API key" };
+          if (credential?.key) { return { auth: { apiKey: credential.key }, source: "stored API key" }; }
           const envKey = await ctx.env(API_KEY_ENV);
-          if (envKey) return { auth: { apiKey: envKey }, source: API_KEY_ENV };
+          if (envKey) { return { auth: { apiKey: envKey }, source: API_KEY_ENV }; }
           return undefined;
         },
       },
@@ -272,16 +272,16 @@ export default function (pi: ExtensionAPI) {
   registerImpersonation(pi, store);
   pi.on("before_provider_request", (event, ctx) => {
     const model = ctx.model;
-    if (!isRouterChat(model)) return;
+    if (!isRouterChat(model)) { return; }
     const needsFallback = !hasNativeCatalog();
-    if (!needsFallback && !model.id.startsWith("ag/")) return;
+    if (!needsFallback && !model.id.startsWith("ag/")) { return; }
     const settings = store.current();
     const ag = preferences(settings).antigravityPrompt ? rewriteAgPayload(event.payload, model) : undefined;
     return (needsFallback ? optionalToolFieldsPayload(ag ?? event.payload, model, settings) : undefined) ?? ag;
   });
   pi.on("session_start", (_event, ctx) => {
     store.current();
-    if (store.warning) ctx.ui.notify(store.warning, "warning");
+    if (store.warning) { ctx.ui.notify(store.warning, "warning"); }
   });
 
   // Helper to resolve baseUrl + apiKey at tool call time.

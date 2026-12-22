@@ -7,7 +7,7 @@ import { toolFixFor } from "./settings.ts";
 function retryLabel(ctx: ExtensionCommandContext) {
   // Read Pi's own merged disk settings, respecting project trust. Do not implement another retry loop.
   const piSettings = SettingsManager.create(ctx.cwd, getAgentDir(), { projectTrusted: ctx.isProjectTrusted() });
-  if (piSettings.drainErrors().length) return "Follow Pi (could not read its retry settings)";
+  if (piSettings.drainErrors().length) { return "Follow Pi (could not read its retry settings)"; }
   const policy = piSettings.getRetrySettings();
   return policy.enabled ? `Follow Pi · up to ${policy.maxRetries} ${policy.maxRetries === 1 ? "retry" : "retries"}` : "Follow Pi · retries disabled";
 }
@@ -23,8 +23,8 @@ export function registerConfig(pi: ExtensionAPI, store: SettingsStore, nativeCat
     },
     async handler(input, ctx) {
       const report = (text: string, error = false) => {
-        if (ctx.hasUI) ctx.ui.notify(text, error ? "error" : "info");
-        else process.stderr.write(`${text}\n`); // Keep JSON stdout and the model’s transcript untouched.
+        if (ctx.hasUI) { ctx.ui.notify(text, error ? "error" : "info"); }
+        else { process.stderr.write(`${text}\n`); } // Keep JSON stdout and the model’s transcript untouched.
       };
       const args = input.trim() ? input.trim().split(/\s+/) : [];
       const snapshot = () => {
@@ -45,7 +45,7 @@ export function registerConfig(pi: ExtensionAPI, store: SettingsStore, nativeCat
         if (args[0] === "set") { report(save(args.slice(1))); return; }
         if (args.length === 1 && args[0] === "help") { report(help); return; }
         if (args.length === 1 && args[0] === "status") { report(status()); return; }
-        if (args.length) throw new Error(help);
+        if (args.length) { throw new Error(help); }
         if (ctx.mode !== "tui") { report(`The settings panel requires Pi’s terminal. Use /9router-config set or status.\n${status()}`); return; }
         await showConfigPanel(ctx, store.path, snapshot, save);
       } catch (error) { report(error instanceof Error ? error.message : "Cannot read or save 9router settings", true); }

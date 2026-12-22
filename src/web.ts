@@ -130,9 +130,9 @@ export function formatSearchResponse(response: WebSearchResponse): string {
   for (const r of response.results) {
     lines.push(`[${r.position}] ${r.title ?? "(no title)"}`);
     lines.push(`URL: ${r.url}`);
-    if (r.metadata?.author) lines.push(`Author: ${r.metadata.author}`);
-    if (r.published_at) lines.push(`Published: ${r.published_at}`);
-    if (r.snippet) lines.push(`Snippet: ${r.snippet}`);
+    if (r.metadata?.author) { lines.push(`Author: ${r.metadata.author}`); }
+    if (r.published_at) { lines.push(`Published: ${r.published_at}`); }
+    if (r.snippet) { lines.push(`Snippet: ${r.snippet}`); }
     lines.push("");
   }
 
@@ -145,13 +145,13 @@ export function formatSearchResponse(response: WebSearchResponse): string {
 export function formatFetchResponse(result: FetchResult): string {
   const lines: string[] = [];
 
-  if (result.title) lines.push(`Title: ${result.title}`);
+  if (result.title) { lines.push(`Title: ${result.title}`); }
   lines.push(`URL: ${result.url}`);
   lines.push(`Provider: ${result.provider}`);
-  if (result.metadata?.author) lines.push(`Author: ${result.metadata.author}`);
-  if (result.metadata?.published_at) lines.push(`Published: ${result.metadata.published_at}`);
+  if (result.metadata?.author) { lines.push(`Author: ${result.metadata.author}`); }
+  if (result.metadata?.published_at) { lines.push(`Published: ${result.metadata.published_at}`); }
   lines.push("");
-  if (result.content?.text) lines.push(result.content.text);
+  if (result.content?.text) { lines.push(result.content.text); }
 
   return lines.join("\n").trim();
 }
@@ -177,14 +177,14 @@ function buildHeaders(
   json = false,
 ): Record<string, string> {
   const headers: Record<string, string> = {};
-  if (json) headers["Content-Type"] = "application/json";
+  if (json) { headers["Content-Type"] = "application/json"; }
 
   for (const [key, value] of Object.entries(options?.headers ?? {})) {
-    if (apiKey && key.toLowerCase() === "authorization") continue;
+    if (apiKey && key.toLowerCase() === "authorization") { continue; }
     headers[key] = value;
   }
 
-  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  if (apiKey) { headers.Authorization = `Bearer ${apiKey}`; }
 
   return headers;
 }
@@ -237,9 +237,9 @@ async function _do_search(
     search_type: args.search_type,
   };
 
-  if (args.max_results !== undefined) body.max_results = args.max_results;
-  if (args.country != null) body.country = args.country;
-  if (args.language != null) body.language = args.language;
+  if (args.max_results !== undefined) { body.max_results = args.max_results; }
+  if (args.country != null) { body.country = args.country; }
+  if (args.language != null) { body.language = args.language; }
 
   const response = await fetch(`${baseUrl}/search`, {
     method: "POST",
@@ -288,7 +288,7 @@ export async function web_search(
   if (models.length === 0) {
     throw new Error("No webSearch providers available");
   }
-  if (options?.fallback === false) return _do_search(baseUrl, apiKey, toProvider(models[0].id), args, options);
+  if (options?.fallback === false) { return _do_search(baseUrl, apiKey, toProvider(models[0].id), args, options); }
 
   const errors: string[] = [];
   for (const model of models) {
@@ -360,7 +360,7 @@ export async function web_fetch(
   if (models.length === 0) {
     throw new Error("No webFetch providers available");
   }
-  if (options?.fallback === false) return _do_fetch(baseUrl, apiKey, toProvider(models[0].id), url, options);
+  if (options?.fallback === false) { return _do_fetch(baseUrl, apiKey, toProvider(models[0].id), url, options); }
 
   const errors: string[] = [];
   for (const m of models) {

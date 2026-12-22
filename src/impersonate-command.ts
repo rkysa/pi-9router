@@ -27,14 +27,14 @@ export function registerImpersonation(pi: ExtensionAPI, store: SettingsStore) {
     },
     async handler(input, ctx) {
       const report = (text: string, error = false) => {
-        if (ctx.hasUI) ctx.ui.notify(text, error ? "error" : "info");
-        else process.stderr.write(`${text}\n`);
+        if (ctx.hasUI) { ctx.ui.notify(text, error ? "error" : "info"); }
+        else { process.stderr.write(`${text}\n`); }
       };
       const arg = input.trim();
       try {
         if (!arg || arg === "status") { report(`Impersonation: ${describe(mode())}\n${usage}`); return; }
-        if (!isImpersonateSetting(arg)) throw new Error(usage);
-        store.update(s => { if (arg === "off") delete s.impersonate; else s.impersonate = arg; });
+        if (!isImpersonateSetting(arg)) { throw new Error(usage); }
+        store.update(s => { if (arg === "off") { delete s.impersonate; } else { s.impersonate = arg; } });
         warnedCustom = false;
         showStatus(ctx);
         report(`Impersonation: ${describe(arg)}. Applies from your next message.`);
@@ -46,7 +46,7 @@ export function registerImpersonation(pi: ExtensionAPI, store: SettingsStore) {
 
   pi.on("before_agent_start", (event, ctx) => {
     const current = mode();
-    if (current === "off") return;
+    if (current === "off") { return; }
     const result = applyImpersonation(current, event.systemPromptOptions as PromptOptions, ctx.model);
     if (result === "custom-prompt" && !warnedCustom) {
       warnedCustom = true;

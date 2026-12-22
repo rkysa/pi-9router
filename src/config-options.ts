@@ -27,36 +27,36 @@ const timeoutLabel = (v: number | null) => v === null ? "Off" : `${v} second${v 
 export function selector(input: string | undefined, model?: SelectedModel) {
   let id = input;
   if (!id || id === "current") {
-    if (!isRouterChat(model)) throw new Error("Select a 9router Chat Completions model, or specify a 9router route such as cx/*.");
+    if (!isRouterChat(model)) { throw new Error("Select a 9router Chat Completions model, or specify a 9router route such as cx/*."); }
     id = model.id;
-  } else id = id.replace(/^9router\//, "");
-  if (!validSelector(id)) throw new Error("Use an exact 9router model ID or alias, cx/*, or openai/*.");
+  } else { id = id.replace(/^9router\//, ""); }
+  if (!validSelector(id)) { throw new Error("Use an exact 9router model ID or alias, cx/*, or openai/*."); }
   return id;
 }
 
 /** Parse first so invalid commands never acquire a lock or touch the file. Used by both the panel and quick commands. */
 export function parseEdit(args: string[], model?: SelectedModel): { describe: string; apply(settings: RouterSettings): void } {
   const [key, value, scope] = args;
-  if (key === "retry" || key === "retries") throw new Error("Retries are controlled by Pi’s settings.json (retry.enabled and retry.maxRetries), not by this extension.");
-  if (!value || args.length > (key === "tool-fix" ? 3 : 2)) throw new Error(help);
+  if (key === "retry" || key === "retries") { throw new Error("Retries are controlled by Pi’s settings.json (retry.enabled and retry.maxRetries), not by this extension."); }
+  if (!value || args.length > (key === "tool-fix" ? 3 : 2)) { throw new Error(help); }
   if (key === "first-content-timeout") {
     const seconds = /^\d+s?$/.test(value) ? Number.parseInt(value, 10) : Number.NaN;
-    if (value !== "default" && value !== "off" && !validTimeout(seconds)) throw new Error(`Use 1–${maxTimeoutSeconds} whole seconds (e.g. 180s), off, or default.`);
+    if (value !== "default" && value !== "off" && !validTimeout(seconds)) { throw new Error(`Use 1–${maxTimeoutSeconds} whole seconds (e.g. 180s), off, or default.`); }
     return { describe: `first-content-timeout: ${value}`, apply(s) {
-      if (value === "default") delete s.firstContentTimeoutSeconds; else s.firstContentTimeoutSeconds = value === "off" ? null : seconds;
+      if (value === "default") { delete s.firstContentTimeoutSeconds; } else { s.firstContentTimeoutSeconds = value === "off" ? null : seconds; }
     } };
   }
-  if (value !== "on" && value !== "off" && value !== "default") throw new Error(`Use on, off or default for ${key}.`);
+  if (value !== "on" && value !== "off" && value !== "default") { throw new Error(`Use on, off or default for ${key}.`); }
   if (key === "tool-fix") {
     const id = selector(scope, model);
     return { describe: `tool-fix ${id}: ${value}`, apply(s) {
-      if (value !== "default") s.toolFix = { ...s.toolFix, [id]: value === "on" };
-      else if (s.toolFix) { delete s.toolFix[id]; if (!Object.keys(s.toolFix).length) delete s.toolFix; }
+      if (value !== "default") { s.toolFix = { ...s.toolFix, [id]: value === "on" }; }
+      else if (s.toolFix) { delete s.toolFix[id]; if (!Object.keys(s.toolFix).length) { delete s.toolFix; } }
     } };
   }
-  if (!Object.hasOwn(switches, key)) throw new Error(help);
+  if (!Object.hasOwn(switches, key)) { throw new Error(help); }
   const field = switches[key as keyof typeof switches];
-  return { describe: `${key}: ${value}`, apply(s) { if (value === "default") delete s[field]; else s[field] = value === "on"; } };
+  return { describe: `${key}: ${value}`, apply(s) { if (value === "default") { delete s[field]; } else { s[field] = value === "on"; } } };
 }
 
 type Switch = keyof typeof switches;
@@ -69,7 +69,7 @@ const origin = (v: unknown) => v === undefined ? "default" : "your setting";
 
 export function modelRow(s: RouterSettings, model?: SelectedModel): ConfigRow {
   const base = { section: tools, id: "tool-fix", label: "This model" } as const;
-  if (!isRouterChat(model)) return { ...base, value: "Not a routed chat model", help: "This fix does not affect direct providers. You can still edit the 9router routes below.", edit: { kind: "info" } };
+  if (!isRouterChat(model)) { return { ...base, value: "Not a routed chat model", help: "This fix does not affect direct providers. You can still edit the 9router routes below.", edit: { kind: "info" } }; }
   const fix = toolFixFor(s, model), value = `${onOff(fix.enabled)} · ${fix.source}`;
   if (fix.managedByPi) {
     return { ...base, value, help: "Read-only here: models.json sets this model’s tool behavior and takes priority over 9router rules.", edit: { kind: "info" } };

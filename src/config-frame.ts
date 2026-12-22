@@ -9,7 +9,7 @@ export const bodyRows = (rows: number) => Math.max(1, Math.min(24, Math.floor(ro
 
 export function frame(theme: Theme, width: number, path: string, body: string[], keys: string) {
   const title = "9Router settings";
-  if (width < 4) return [title, ...body, keys].map(line => truncateToWidth(line, Math.max(0, width)));
+  if (width < 4) { return [title, ...body, keys].map(line => truncateToWidth(line, Math.max(0, width))); }
   const edge = (s: string) => theme.fg("borderMuted", s);
   const content = (s: string) => edge("│") + theme.bg("toolPendingBg", ` ${truncateToWidth(s, width - 4, "…", true)} `) + edge("│");
   const name = truncateToWidth(title, Math.max(0, width - 7));
@@ -27,11 +27,11 @@ export function sectionLines(theme: Theme, rows: ConfigRow[], selected: number, 
   let position = 0;
   rows.forEach((row, index) => {
     if (row.section !== rows[index - 1]?.section) {
-      if (index && capacity >= 6) items.push("");
+      if (index && capacity >= 6) { items.push(""); }
       items.push(theme.bold(row.section));
     }
     const active = index === selected;
-    if (active) position = items.length;
+    if (active) { position = items.length; }
     const line = `${active ? "› " : "  "}${truncateToWidth(row.label, labelWidth, "…", true)}  ${cleanText(row.value)}`;
     items.push(active ? theme.fg("accent", line) : line);
   });
