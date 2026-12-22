@@ -56,7 +56,7 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
       const known = new Map<string, SelectedModel>();
       for (const m of ctx.modelRegistry.getAll()) if (isRouterChat(m)) known.set(m.id, m);
       if (isRouterChat(ctx.model)) known.set(ctx.model.id, ctx.model);
-      const ids = [...new Set([...known.keys(), ...Object.keys(view.settings.toolFix ?? {})])].filter(id => validSelector(id) && !id.includes("*")).sort();
+      const ids = [...new Set([...known.keys(), ...Object.keys(view.settings.toolFix ?? {})])].filter(id => validSelector(id) && !id.includes("*")).sort((a, b) => a.localeCompare(b));
       const select = (id: string) => {
         if (!validSelector(id) || id.includes("*")) throw new Error("Enter one exact model ID or alias, not a route pattern.");
         const m = known.get(id) ?? { id, provider: "9router", api: "openai-completions" };

@@ -53,7 +53,10 @@ function modelsJsonPath(): string {
 
 /** Ensure the OpenAI-compatible base URL ends with /v1. */
 function normalizeBaseUrl(url: string): string {
-  const trimmed = url.trim().replace(/\/+$/, "");
+  let trimmed = url.trim();
+  while (trimmed.endsWith("/")) {
+    trimmed = trimmed.slice(0, -1);
+  }
   return trimmed.endsWith("/v1") ? trimmed : `${trimmed}/v1`;
 }
 
