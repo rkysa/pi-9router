@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 - 2026-12-22
 
 - Web search, fetch and provider discovery now time out (60 s per attempt, 15 s for discovery), so fallback moves past a hung provider; model discovery also times out after 15 s. Cancellation still stops everything at once.
 - A provider that answers HTTP 200 with an error body, non-JSON or a malformed result now falls back like any other failure. Response bodies over 16 MiB are refused, and error messages quote a short excerpt of the upstream body.

@@ -1,0 +1,92 @@
+name: Release
+
+# Publishing a GitHub release publishes the same version to npm: release v1.2.3 becomes 1.2.3.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-release
+  cancel-in-progress: false
+  # Keep every waiting release; by default a newer one replaces it.
+  queue: max
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check that the release is on main
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::The release tag points to a commit that is not on main."
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Check the tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: node scripts/release-version.ts "$TAG"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Run integration tests
+        run: npm run test:integration
+
+  publish:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Lets npm verify this workflow (trusted publishing), so no npm token is stored.
+      # Only this job has it, and this job never runs dependency code.
+      id-token: write
+    steps:
+      - name: Check out the release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+
+      - name: Publish to npm
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          version=$(node scripts/release-version.ts "$TAG")
+          npm version "$version" --no-git-tag-version --allow-same-version --ignore-scripts
+          if [[ "$PRERELEASE" == "true" || "$version" == *-* ]]; then
+            npm publish --ignore-scripts --tag next
+          else
+            # Without --tag, npm refuses a version older than the newest one instead of making it "latest".
+            npm publish --ignore-scripts
+          fi
