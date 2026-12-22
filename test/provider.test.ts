@@ -335,7 +335,7 @@ test("a result without provider or title is still a success", async t => {
     : Response.json({ url: "https://example.org", content: { text: "Body" } }));
   const result = await fetchTool.execute("id", { url: "https://example.org" }, undefined, undefined, toolContext());
   assert.notEqual(result.isError, true);
-  assert.deepEqual(result.details, { provider: null, url: "https://example.org", title: null, contentLength: 4, truncated: false });
+  assert.deepEqual(result.details, { provider: undefined, url: "https://example.org", title: null, contentLength: 4, truncated: false });
 });
 
 test("a private or non-http URL fails as a tool error before any request", async t => {

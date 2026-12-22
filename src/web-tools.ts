@@ -16,8 +16,8 @@ const FENCE_END = `</${UNTRUSTED_TAG}>`;
 /** Longest third-party string kept in session details. */
 const MAX_DETAIL_CHARS = 500;
 /** Router fields are not validated, so anything but a string is dropped. */
-function brief(value: unknown): string | null {
-  if (typeof value !== "string") { return null; }
+function brief(value: unknown): string | undefined {
+  if (typeof value !== "string") { return undefined; }
   return value.length > MAX_DETAIL_CHARS ? `${value.slice(0, MAX_DETAIL_CHARS)}…` : value;
 }
 
@@ -179,7 +179,7 @@ export function registerWebTools(pi: ExtensionAPI, readSettings: () => RouterSet
     execute: (_toolCallId, params, signal, _onUpdate, ctx) => runWebTool("web_fetch", ctx, readSettings,
       (baseUrl, apiKey, options) => web_fetch(baseUrl, apiKey, params.url, options),
       formatFetchResponse,
-      result => ({ provider: brief(result.provider), url: brief(result.url), title: brief(result.title), contentLength: result.content?.text?.length ?? 0 }),
+      result => ({ provider: brief(result.provider), url: brief(result.url), title: brief(result.title) ?? null, contentLength: result.content?.text?.length ?? 0 }),
       signal),
   });
 }
