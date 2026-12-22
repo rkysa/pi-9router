@@ -12,11 +12,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bejorock/pi-9router.git"
+    "url": "git+https://github.com/rkysa/pi-9router.git"
   },
-  "homepage": "https://github.com/bejorock/pi-9router#readme",
+  "homepage": "https://github.com/rkysa/pi-9router#readme",
   "bugs": {
-    "url": "https://github.com/bejorock/pi-9router/issues"
+    "url": "https://github.com/rkysa/pi-9router/issues"
   },
   "publishConfig": {
     "access": "public",
@@ -33,6 +33,7 @@
   ],
   "scripts": {
     "test": "node --experimental-strip-types --test test/*.test.ts",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test-coverage-include=\"src/**/*.ts\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info --test test/*.test.ts",
     "test:integration": "node --experimental-strip-types --test test/integration/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
