@@ -5,6 +5,7 @@ import { createAssistantMessageEventStream, isRetryableAssistantError, normalize
 import type { AssistantMessage, AssistantMessageEvent, ProviderStreams, StreamOptions } from "@earendil-works/pi-ai";
 import { FIRST_CONTENT_TIMEOUT_ERROR, FIRST_CONTENT_TIMEOUT_MS, guardProviderStreams } from "../src/stream-guard.ts";
 import { mapModel } from "../src/index.ts";
+import { nth } from "./helpers.ts";
 
 const model = mapModel({ id: "deadline-probe" }, "http://localhost/v1");
 const context = normalizeContext({ messages: [] });
@@ -42,7 +43,7 @@ for (const entry of ["stream", "streamSimple"] as const) {
     const events = [];
     for await (const event of output) events.push(event);
     assert.equal(events.length, 1);
-    assert.equal(events[0].type, "error");
+    assert.equal(nth(events, 0).type, "error");
     assert.equal(result.errorMessage, FIRST_CONTENT_TIMEOUT_ERROR);
     assert.equal(result.stopReason, "error");
     assert.equal(isRetryableAssistantError(result), true);

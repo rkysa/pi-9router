@@ -16,7 +16,7 @@ const usage = /\/9router-config — open user settings/;
 
 test("set then default round-trips every field back to an empty file", () => {
   const s: RouterSettings = {};
-  for (const [k, v] of [["repetition-guard", "off"], ["antigravity-prompt", "on"], ["web-fallback", "off"], ["first-content-timeout", "180s"]]) edit(s, [k, v], model);
+  for (const [k, v] of [["repetition-guard", "off"], ["antigravity-prompt", "on"], ["web-fallback", "off"], ["first-content-timeout", "180s"]] as const) edit(s, [k, v], model);
   assert.deepEqual(s, { repetitionGuard: false, antigravityPrompt: true, webFallback: false, firstContentTimeoutSeconds: 180 });
   edit(s, ["first-content-timeout", "off"]);
   assert.equal(s.firstContentTimeoutSeconds, null);

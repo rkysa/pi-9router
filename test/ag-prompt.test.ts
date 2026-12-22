@@ -4,6 +4,7 @@ import type { ExtensionAPI, ExtensionContext, BeforeProviderRequestEvent } from 
 import register from "../src/index.ts";
 import { isolatedAgentDir } from "./agent-dir.ts";
 import { rewriteAgPayload } from "../src/ag-prompt.ts";
+import { nth } from "./helpers.ts";
 
 const original = "You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.";
 const working = "You are a coding assistant running inside a coding agent harness. Help users inspect files, run commands, and modify code.";
@@ -38,7 +39,7 @@ test("AG full combination changes only default identity and builtin docs, withou
   const input = payload();
   const snapshot = structuredClone(input);
   const result = rewrite(input);
-  assert.equal(result.messages[0].content, prompt.replace(original, working).replace(docs, ""));
+  assert.equal(nth(result.messages, 0).content, prompt.replace(original, working).replace(docs, ""));
   assert.deepEqual(input, snapshot);
   assert.notEqual(result, input);
   assert.notEqual(result.messages, input.messages);
@@ -59,7 +60,7 @@ test("strict provider/model/API gate leaves every other selection untouched", ()
     ...["erica-medium", "erica-high", "cx/gpt-6", "antigravity/gemini", "my-ag/test", "AG/gemini", "ag", "gemini"].map(id => ({ ...model, id })),
     { ...model, api: "anthropic-messages" },
   ]) assert.equal(rewriteAgPayload(input, selected), undefined, JSON.stringify(selected));
-  assert.equal(input.messages[0].content, prompt);
+  assert.equal(nth(input.messages, 0).content, prompt);
 });
 
 test("switch AG → another model → AG does not change shared original prompt", () => {
@@ -68,7 +69,7 @@ test("switch AG → another model → AG does not change shared original prompt"
   assert.equal(rewriteAgPayload(input, { ...model, id: "erica-medium" }), undefined);
   assert.equal(rewriteAgPayload(input, { ...model, provider: "another" }), undefined);
   assert.deepEqual(rewriteAgPayload(input, model), rewriteAgPayload(input, model));
-  assert.equal(input.messages[0].content, prompt);
+  assert.equal(nth(input.messages, 0).content, prompt);
 });
 
 test("custom prompts, quoted identities, unknown payloads and non-string messages fail closed", () => {
@@ -83,12 +84,12 @@ test("custom prompts, quoted identities, unknown payloads and non-string message
 test("preserves unrelated/custom/modified docs and copies inside project instructions", () => {
   for (const custom of ["<docs>\nMy project docs\n</docs>", docs.replace("read only when", "read whenever"), docs.replace("/README.md", "/CUSTOM.md"), docs.replace("/docs\n", "/docs\nextra instruction\n")]) {
     const result = rewrite(payload(original + "\n\n" + custom));
-    assert.equal(result.messages[0].content, working + "\n\n" + custom);
+    assert.equal(nth(result.messages, 0).content, working + "\n\n" + custom);
   }
   for (const boundary of ["addendum", "project_context", "skills"]) {
     const suffix = `\n\n<${boundary}>\n${docs}\n${original}\n</${boundary}>`;
     const result = rewrite(payload(prompt + suffix));
-    assert.equal(result.messages[0].content, prompt.replace(original, working).replace(docs, "") + suffix);
+    assert.equal(nth(result.messages, 0).content, prompt.replace(original, working).replace(docs, "") + suffix);
   }
 });
 
@@ -100,13 +101,13 @@ test("only leading system prompt is eligible; later history and custom sections 
   const userFirst = { ...input, messages: [input.messages[1], input.messages[0]] };
   assert.equal(rewriteAgPayload(userFirst, model), undefined);
   const suffix = `\n\n<custom_notes>\n${docs}\n</custom_notes>`;
-  assert.equal(rewrite(payload(prompt + suffix)).messages[0].content, prompt.replace(original, working).replace(docs, "") + suffix);
+  assert.equal(nth(rewrite(payload(prompt + suffix)).messages, 0).content, prompt.replace(original, working).replace(docs, "") + suffix);
 });
 
 test("supports Windows installation paths without changing any remaining paths", () => {
   const windowsDocs = docs.replaceAll("/fixture/node_modules/@earendil-works/pi-coding-agent/", "C:\\fixture\\node_modules\\@earendil-works\\pi-coding-agent\\");
   const system = original + "\n\n" + windowsDocs + "\n\n" + cwd;
-  assert.equal(rewrite(payload(system)).messages[0].content, working + "\n\n\n\n" + cwd);
+  assert.equal(nth(rewrite(payload(system)).messages, 0).content, working + "\n\n\n\n" + cwd);
 });
 
 test("actual registered hook uses current model on each request and returns no-op for others", async t => {
@@ -125,5 +126,5 @@ test("actual registered hook uses current model on each request and returns no-o
   assert.equal(await handler(event, context), undefined);
   context.model = { ...context.model!, provider: "9router", id: "erica-medium" };
   assert.equal(await handler(event, context), undefined);
-  assert.equal(input.messages[0].content, prompt);
+  assert.equal(nth(input.messages, 0).content, prompt);
 });

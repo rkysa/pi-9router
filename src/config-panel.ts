@@ -44,6 +44,13 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
   await ctx.ui.custom<void>((tui, theme, keys, done) => {
     let view = load();
     let selected = 0;
+    /** The highlighted row. configRows always returns rows; keep the index in range if a reload ever returns fewer. */
+    const selectedRow = (): ConfigRow => {
+      selected = Math.min(selected, view.rows.length - 1);
+      const row = view.rows[selected];
+      if (!row) { throw new Error("No settings to show."); }
+      return row;
+    };
     let focused = false;
     const pages: Page[] = [];
     const defaultNotice = "Changes are saved immediately and apply on the next request.";
@@ -190,7 +197,7 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
           if (error) { body = [...body.slice(0, Math.max(0, capacity - 1)), message]; }
           footer = page.footer(inner);
         } else {
-          const row = view.rows[selected];
+          const row = selectedRow();
           const hints = wrap(row.help, Math.min(layout.maxRowHelpRows, Math.max(1, capacity - layout.listReservedRows)));
           const lines = sectionLines(theme, view.rows, selected, inner, Math.max(1, capacity - hints.length - layout.listChromeRows));
           body = [theme.fg("muted", `Current model: ${modelName(ctx.model)}`), ...lines, ...hints, message];
@@ -206,7 +213,7 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
         try {
           if (cancel) { if (!page) { done(); return; } back(); }
           else if (page) { page.handleInput(data, { confirm, nav: up || down || matchesKey(data, Key.pageUp) || matchesKey(data, Key.pageDown) }); }
-          else if (confirm || matchesKey(data, Key.right)) { edit(view.rows[selected]); }
+          else if (confirm || matchesKey(data, Key.right)) { edit(selectedRow()); }
           else if (up || down) { selected = (selected + (up ? -1 : 1) + view.rows.length) % view.rows.length; }
         } catch (e) { notice = e instanceof Error ? e.message : "Could not save this setting."; error = true; }
         tui.requestRender();

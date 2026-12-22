@@ -10,6 +10,7 @@ import {
   type WebSearchResponse,
 } from "../src/web.ts";
 import { formatFetchResponse, formatSearchResponse } from "../src/web-tools.ts";
+import { nth } from "./helpers.ts";
 
 const BASE = "http://localhost:20128/v1";
 const KEY = "test-key";
@@ -87,12 +88,12 @@ test("get_web_models reads /models/web, sends auth, follows the caller's signal,
   assert.deepEqual(search.data.map((m) => m.id), ["exa/search"]);
 
   assert.equal(calls.length, 2, "get_web_models itself is never cached");
-  assert.equal(calls[0].url, `${BASE}/models/web`);
-  assert.equal(headersOf(calls[0]).Authorization, `Bearer ${KEY}`);
+  assert.equal(nth(calls, 0).url, `${BASE}/models/web`);
+  assert.equal(headersOf(nth(calls, 0)).Authorization, `Bearer ${KEY}`);
   // The request has its own deadline, combined with the caller's cancellation.
-  assert.equal(calls[0].init?.signal?.aborted, false);
+  assert.equal(nth(calls, 0).init?.signal?.aborted, false);
   controller.abort();
-  assert.equal(calls[0].init?.signal?.aborted, true);
+  assert.equal(nth(calls, 0).init?.signal?.aborted, true);
 });
 
 test("get_web_models omits empty Authorization and forwards custom headers", async () => {
@@ -100,7 +101,7 @@ test("get_web_models omits empty Authorization and forwards custom headers", asy
 
   await get_web_models(BASE, "", undefined, { headers: { "X-Api-Key": "header-key" } });
 
-  const headers = headersOf(calls[0]);
+  const headers = headersOf(nth(calls, 0));
   assert.equal(headers.Authorization, undefined);
   assert.equal(headers["X-Api-Key"], "header-key");
 });
@@ -175,7 +176,7 @@ test("formatSearchResponse tolerates object content on results", () => {
   const formatted = formatSearchResponse({
     ...searchResponse,
     answer: null,
-    results: [{ ...searchResponse.results[0], content: null }],
+    results: [{ ...nth(searchResponse.results, 0), content: null }],
   });
 
   assert.match(formatted, /URL: https:\/\/example\.com\/a/);
@@ -219,7 +220,7 @@ test("third-party text is fenced as untrusted and cannot close the fence early",
   assert.ok(fetched.trimEnd().endsWith("</untrusted_web_content>"));
   assert.ok(fetched.includes("&lt;/untrusted_web_content>"));
 
-  const searched = formatSearchResponse({ ...searchResponse, results: [{ ...searchResponse.results[0], snippet: hostile }] });
+  const searched = formatSearchResponse({ ...searchResponse, results: [{ ...nth(searchResponse.results, 0), snippet: hostile }] });
   assert.match(searched, /^<untrusted_web_content source="web search results">\nQuery: typescript\nProvider: exa\n\nAnswer:/);
   assert.equal(searched.match(/<\/untrusted_web_content>/g)?.length, 1);
   assert.match(formatSearchResponse({ ...searchResponse, answer: null, results: [] }), /No results\.\n<\/untrusted_web_content>$/);
@@ -241,19 +242,19 @@ test("web_search sends the upstream-accepted search body and parses content obje
   });
 
   assert.equal(result.answer && typeof result.answer === "object" ? result.answer.text : null, "Synthesized answer");
-  assert.deepEqual(result.results[0].content, { format: "text", text: "Full page text", length: 14 });
+  assert.deepEqual(nth(result.results, 0).content, { format: "text", text: "Full page text", length: 14 });
 
-  assert.equal(calls[0].url, `${BASE}/search`);
-  assert.equal(calls[0].init?.method, "POST");
-  assert.deepEqual(bodyOf(calls[0]), {
+  assert.equal(nth(calls, 0).url, `${BASE}/search`);
+  assert.equal(nth(calls, 0).init?.method, "POST");
+  assert.deepEqual(bodyOf(nth(calls, 0)), {
     model: "exa",
     query: "typescript",
     search_type: "web",
     max_results: 5,
     country: "US",
   });
-  assert.equal(headersOf(calls[0])["Content-Type"], "application/json");
-  assert.equal(headersOf(calls[0]).Authorization, `Bearer ${KEY}`);
+  assert.equal(headersOf(nth(calls, 0))["Content-Type"], "application/json");
+  assert.equal(headersOf(nth(calls, 0)).Authorization, `Bearer ${KEY}`);
 });
 
 test("web_search falls back across discovered providers in order", async () => {
@@ -267,8 +268,8 @@ test("web_search falls back across discovered providers in order", async () => {
 
   assert.equal(result.provider, "tavily");
   assert.equal(calls.length, 3);
-  assert.equal(bodyOf(calls[1]).model, "exa");
-  assert.equal(bodyOf(calls[2]).model, "tavily");
+  assert.equal(bodyOf(nth(calls, 1)).model, "exa");
+  assert.equal(bodyOf(nth(calls, 2)).model, "tavily");
 });
 
 for (const kind of ["webSearch", "webFetch"]) {
@@ -278,7 +279,7 @@ for (const kind of ["webSearch", "webFetch"]) {
       : web_fetch(BASE, KEY, "https://example.org", { fallback: false });
     await assert.rejects(request, /HTTP 503 — first unavailable/);
     assert.equal(calls.length, 2);
-    assert.equal(bodyOf(calls[1]).model, "first");
+    assert.equal(bodyOf(nth(calls, 1)).model, "first");
   });
 
   test(`${kind}: an empty provider list is reported without any attempt`, async () => {
@@ -401,8 +402,8 @@ test("web_search passes the abort signal to discovery and requests", async () =>
   await web_search(BASE, KEY, { query: "q", search_type: "web" }, { signal: controller.signal });
 
   controller.abort();
-  assert.equal(calls[0].init?.signal?.aborted, true);
-  assert.equal(calls[1].init?.signal?.aborted, true);
+  assert.equal(nth(calls, 0).init?.signal?.aborted, true);
+  assert.equal(nth(calls, 1).init?.signal?.aborted, true);
 });
 
 test("web_search throws before any request when the signal is already aborted", async () => {
@@ -457,8 +458,8 @@ test("web_fetch sends the upstream-accepted fetch body and parses content object
     length: 16,
   });
 
-  assert.equal(calls[0].url, `${BASE}/web/fetch`);
-  assert.deepEqual(bodyOf(calls[0]), {
+  assert.equal(nth(calls, 0).url, `${BASE}/web/fetch`);
+  assert.deepEqual(bodyOf(nth(calls, 0)), {
     model: "jina/fetch",
     url: "https://example.com/a",
   });
@@ -477,11 +478,11 @@ test("web_fetch falls back across discovered providers and forwards headers", as
 
   assert.equal(result.provider, "tavily");
   assert.equal(calls.length, 3);
-  assert.equal(headersOf(calls[0])["X-Trace"], "abc");
-  assert.equal(headersOf(calls[1])["X-Trace"], "abc");
-  assert.equal(headersOf(calls[2])["X-Trace"], "abc");
-  assert.equal(bodyOf(calls[1]).model, "jina");
-  assert.equal(bodyOf(calls[2]).model, "tavily");
+  assert.equal(headersOf(nth(calls, 0))["X-Trace"], "abc");
+  assert.equal(headersOf(nth(calls, 1))["X-Trace"], "abc");
+  assert.equal(headersOf(nth(calls, 2))["X-Trace"], "abc");
+  assert.equal(bodyOf(nth(calls, 1)).model, "jina");
+  assert.equal(bodyOf(nth(calls, 2)).model, "tavily");
 });
 
 test("web_fetch passes the abort signal and stops fallback on abort", async () => {
@@ -499,7 +500,7 @@ test("web_fetch passes the abort signal and stops fallback on abort", async () =
     web_fetch(BASE, KEY, "https://example.com/a", { signal: controller.signal }),
     (err: unknown) => err instanceof Error && err.name === "AbortError",
   );
-  assert.equal(calls[0].init?.signal?.aborted, true);
+  assert.equal(nth(calls, 0).init?.signal?.aborted, true);
   assert.equal(calls.length, 2);
 });
 
@@ -511,7 +512,7 @@ test("apiKey overrides a caller-provided Authorization header", async () => {
     headers: { authorization: "Bearer caller-key", "X-Trace": "abc" },
   });
 
-  const headers = headersOf(calls[0]);
+  const headers = headersOf(nth(calls, 0));
   assert.equal(headers.Authorization, `Bearer ${KEY}`);
   assert.equal(headers.authorization, undefined);
   assert.equal(headers["X-Trace"], "abc");

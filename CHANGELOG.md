@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Internal: enable TypeScript's `noUncheckedIndexedAccess`. Index reads in the source now handle a missing item explicitly, and the tests read results through a checked `nth()` helper, so a missing item fails with a clear message instead of a TypeError. An impersonation template placeholder such as `{{constructor}}` is now rejected as unknown instead of resolving through the object prototype.
+
 ## 0.5.0 - 2026-12-22
 
 - Web search, fetch and provider discovery now time out (60 s per attempt, 15 s for discovery), so fallback moves past a hung provider; model discovery also times out after 15 s. Cancellation still stops everything at once.

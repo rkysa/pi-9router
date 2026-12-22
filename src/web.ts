@@ -138,7 +138,8 @@ export interface FetchResult {
  * provider name expected by /v1/search and /v1/fetch (e.g. "exa", "tavily").
  */
 export function toProvider(modelId: string): string {
-  return modelId.split("/")[0];
+  const slash = modelId.indexOf("/");
+  return slash === -1 ? modelId : modelId.slice(0, slash);
 }
 
 /**
@@ -242,13 +243,14 @@ async function withProviderFallback<T>(
   attempt: (provider: string) => Promise<T>,
 ): Promise<T> {
   const models = await discover(baseUrl, apiKey, kind, options);
-  if (models.length === 0) {
+  const [first] = models;
+  if (!first) {
     throw new Error(`No ${kind} providers available`);
   }
   // A list that fails completely may be stale: rediscover on the next call.
   const forget = () => webModelsCache.delete(cacheKey(baseUrl, apiKey, options));
   if (options?.fallback === false) {
-    try { return await attempt(toProvider(models[0].id)); } catch (error) { forget(); throw error; }
+    try { return await attempt(toProvider(first.id)); } catch (error) { forget(); throw error; }
   }
 
   const errors: string[] = [];
@@ -320,7 +322,7 @@ export async function web_search(
 
 /** IPv4 ranges a web page fetch never needs: this machine, private networks, link-local (cloud metadata) and CGNAT. */
 function isPrivateV4(address: string): boolean {
-  const [a, b] = address.split(".").map(Number);
+  const [a, b = -1] = address.split(".").map(Number);
   switch (a) {
     case 0: case 10: case 127: return true;
     case 100: return b >= 64 && b <= 127; // CGNAT, /10
@@ -338,7 +340,7 @@ function isPrivateV6(address: string): boolean {
   if (mapped) {
     if (isIP(mapped) === 4) { return isPrivateV4(mapped); }
     // WHATWG URL writes ::ffff:127.0.0.1 as ::ffff:7f00:1
-    const [hi, lo] = mapped.split(":").map(h => Number.parseInt(h, 16));
+    const [hi = Number.NaN, lo = Number.NaN] = mapped.split(":").map(h => Number.parseInt(h, 16));
     return !Number.isNaN(hi) && !Number.isNaN(lo) && isPrivateV4(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
   }
   return /^f[cd]/.test(a) || /^fe[89ab]/.test(a);

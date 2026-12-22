@@ -19,7 +19,7 @@ test("tool fix: Pi model compat > exact > family > routed OpenAI/Codex default >
   assert.ok(validSelector(routedCodex));
   assert.equal(enabled({ [routedCodex]: false }, routedCodex), false);
   for (const id of ["cx", "cx/", "openai-compatible/gpt-5.4", "gpt-5.4", "my-alias", "constructor", "__proto__", "ag/gemini"]) assert.equal(enabled({}, id), false, id);
-  for (const [id, family] of [["cx/a", "cx/*"], ["openai/a", "openai/*"]]) {
+  for (const [id, family] of [["cx/a", "cx/*"], ["openai/a", "openai/*"]] as const) {
     assert.equal(enabled({ [family]: true }, id), true);
     assert.equal(enabled({ [family]: true, [id]: false }, id), false);
     assert.equal(enabled({ [family]: false, [id]: true }, id), true);

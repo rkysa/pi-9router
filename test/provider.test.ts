@@ -10,6 +10,7 @@ import register, { fetchModels, mapModel, validApiKey } from "../src/index.ts";
 import { isInsecureRemote, readBaseUrl, resolveRouterAuth } from "../src/endpoint.ts";
 import { clearWebModelsCache } from "../src/web.ts";
 import { toolText } from "../src/web-tools.ts";
+import { nth } from "./helpers.ts";
 
 const originalFetch = globalThis.fetch;
 beforeEach(() => clearWebModelsCache());
@@ -90,12 +91,12 @@ test("discovery honors pi's effective endpoint, credential and signal, and skips
   const calls = recordFetch(() => Response.json({ object: "list", data: [{ id: "ok" }, { name: "invalid" }, { id: " " }, null, "text", { id: 7 }] }));
   const models = await fetchModels(ctx);
   assert.deepEqual(models.map(m => m.id), ["ok"]);
-  assert.equal(models[0].baseUrl, "https://override.example/v1");
-  assert.equal(calls[0].url, "https://override.example/v1/models");
-  assert.equal(header(calls[0], "Authorization"), "Bearer test-key");
-  assert.equal(calls[0].init?.signal?.aborted, false);
+  assert.equal(nth(models, 0).baseUrl, "https://override.example/v1");
+  assert.equal(nth(calls, 0).url, "https://override.example/v1/models");
+  assert.equal(header(nth(calls, 0), "Authorization"), "Bearer test-key");
+  assert.equal(nth(calls, 0).init?.signal?.aborted, false);
   controller.abort();
-  assert.equal(calls[0].init?.signal?.aborted, true, "Pi's refresh signal cancels discovery");
+  assert.equal(nth(calls, 0).init?.signal?.aborted, true, "Pi's refresh signal cancels discovery");
 });
 
 test("discovery omits empty credentials and surfaces remote-auth failures briefly", async () => {
@@ -104,7 +105,7 @@ test("discovery omits empty credentials and surfaces remote-auth failures briefl
   assert.ok(error instanceof Error);
   assert.match(error.message, /^9router discovery failed: HTTP 401 — API key required/);
   assert.ok(error.message.length < 600, "the error body is excerpted");
-  assert.equal(header(calls[0], "Authorization"), null);
+  assert.equal(header(nth(calls, 0), "Authorization"), null);
 });
 
 test("discovery treats a non-list or non-JSON body as an empty or failed catalog", async () => {
@@ -118,11 +119,11 @@ test("without Pi's endpoint, discovery reads models.json, and a missing file mea
   const dir = isolatedAgentDir(t);
   const calls = recordFetch(() => Response.json({ data: [] }));
   await fetchModels(refreshContext({ baseUrl: undefined }));
-  assert.equal(calls[0].url, "http://localhost:20128/v1/models");
+  assert.equal(nth(calls, 0).url, "http://localhost:20128/v1/models");
   assert.deepEqual(readBaseUrl(), { baseUrl: "http://localhost:20128/v1" });
   writeFileSync(join(dir, "models.json"), JSON.stringify({ providers: { "9router": { baseUrl: "https://configured.example/" } } }));
   await fetchModels(refreshContext({ baseUrl: undefined }));
-  assert.equal(calls[1].url, "https://configured.example/v1/models");
+  assert.equal(nth(calls, 1).url, "https://configured.example/v1/models");
 });
 
 test("an unreadable or malformed models.json falls back to the default and says why", t => {
@@ -216,9 +217,9 @@ test("session start warns about a broken settings file, a broken models.json, an
   const first = sessionContext({ apiKey: "k", baseUrl: "http://router.lan:20128/v1" });
   await handlers.get("session_start")!({}, first.ctx);
   assert.deepEqual(first.notes.map(n => n.level), ["warning", "warning", "warning"]);
-  assert.match(first.notes[0].text, /9router-settings\.json: Invalid JSON\. Using last valid settings/);
-  assert.match(first.notes[1].text, /Invalid JSON in .*models\.json/);
-  assert.match(first.notes[2].text, /^9router: your API key is sent unencrypted to router\.lan:20128\. Use https:\/\//);
+  assert.match(nth(first.notes, 0).text, /9router-settings\.json: Invalid JSON\. Using last valid settings/);
+  assert.match(nth(first.notes, 1).text, /Invalid JSON in .*models\.json/);
+  assert.match(nth(first.notes, 2).text, /^9router: your API key is sent unencrypted to router\.lan:20128\. Use https:\/\//);
 
   rmSync(join(dir, "9router-settings.json")); rmSync(join(dir, "models.json"));
   const again = sessionContext({ apiKey: "k", baseUrl: "http://router.lan:20128/v1" });
@@ -246,9 +247,9 @@ test("without a native catalog, Antigravity prompt and tool-field rewrites both 
   const payload = { model: "ag/gemini-4", messages: [{ role: "system", content: system }], tools: [tool] };
   const model = { provider: "9router", api: "openai-completions", id: "ag/gemini-4" };
   const out = await hook({ type: "before_provider_request", payload }, { model }) as typeof payload;
-  assert.equal(out.messages[0].content, "You are a coding assistant running inside a coding agent harness. Help users inspect files, run commands, and modify code.");
+  assert.equal(nth(out.messages, 0).content, "You are a coding assistant running inside a coding agent harness. Help users inspect files, run commands, and modify code.");
   assert.deepEqual(out.tools[0], { ...tool, function: { ...tool.function, strict: false } });
-  assert.equal(payload.messages[0].content, system, "the original payload is never mutated");
+  assert.equal(nth(payload.messages, 0).content, system, "the original payload is never mutated");
   assert.equal(await hook({ type: "before_provider_request", payload }, { model: { ...model, provider: "openai" } }), undefined);
 });
 
@@ -296,10 +297,10 @@ test("tools use native resolved endpoint/headers and honor cancellation", async 
   const result = await search.execute("id", { query: "pi", search_type: "web" }, controller.signal, undefined, toolContext());
   assert.equal(result.isError, true);
   assert.equal(calls.length, 1, "no provider is tried after cancellation");
-  assert.equal(calls[0].url, "https://effective.example/v1/models/web");
-  assert.equal(header(calls[0], "X-Custom"), "yes");
-  assert.equal(new Headers(calls[0].init?.headers).has("X-Removed"), false);
-  assert.equal(calls[0].init?.signal?.aborted, true);
+  assert.equal(nth(calls, 0).url, "https://effective.example/v1/models/web");
+  assert.equal(header(nth(calls, 0), "X-Custom"), "yes");
+  assert.equal(new Headers(nth(calls, 0).init?.headers).has("X-Removed"), false);
+  assert.equal(nth(calls, 0).init?.signal?.aborted, true);
 });
 
 test("tool results carry fenced page text for the model and only metadata in details", async t => {

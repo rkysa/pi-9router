@@ -86,12 +86,13 @@ function minimalCycle(text: string): string | undefined {
   const prefix = PREFIX_SCRATCH;
   prefix[0] = 0;
   for (let i = 1; i < text.length; i++) {
-    let j = prefix[i - 1];
-    while (j > 0 && text[i] !== text[j]) { j = prefix[j - 1]; }
+    // Every index read here is below i, already written above: `?? 0` only satisfies the type checker.
+    let j = prefix[i - 1] ?? 0;
+    while (j > 0 && text[i] !== text[j]) { j = prefix[j - 1] ?? 0; }
     if (text[i] === text[j]) { j++; }
     prefix[i] = j;
   }
-  const period = text.length - prefix[text.length - 1];
+  const period = text.length - (prefix[text.length - 1] ?? 0);
   return period <= MAX_CYCLE_LENGTH && text.length >= period * MIN_CYCLE_REPEATS ? text.slice(0, period) : undefined;
 }
 
