@@ -26,7 +26,7 @@ pi install npm:@ranalubis/pi-9router
 
 Use the **`@ranalubis`** scope: the unscoped npm package `pi-9router` is a different project. In Pi the provider is still **`9router`**. Run `/reload` in an open session, then `/9router-config` to see the settings.
 
-Prefer git? Use `pi install git:github.com/bejorock/pi-9router`. For local development, clone this repository and run `pi install /path/to/pi-9router`. Choose just one install source. If switching from git or a local checkout, use `pi list` to find the old source and `pi remove <old-source>` before installing from npm. Your 9router settings and credentials do not need to change.
+Prefer git? Use `pi install git:github.com/rkysa/pi-9router`. For local development, clone this repository and run `pi install /path/to/pi-9router`. Choose just one install source. If switching from git or a local checkout, use `pi list` to find the old source and `pi remove <old-source>` before installing from npm. Your 9router settings and credentials do not need to change.
 
 ## Configure
 
@@ -242,6 +242,8 @@ npm pack --dry-run
 Configuration tests run real Pi RPC commands against a loopback endpoint and check outgoing tool flags, manual overrides, provider isolation, AG switching and a configured one-second timeout. Set `PI_9ROUTER_TEST_CLI` to another installed Pi CLI JS entry point to run `test/integration/config.test.ts` against that host.
 
 Unit tests cover current/legacy model metadata, endpoint/auth composition, web-provider fallback, cancellation, output truncation, AG-only prompt rewriting/model-switch isolation, and two sanitized incident replays retaining their actual chunk boundaries/timing. First-content unit tests verify the exact production 240-second boundary with virtual timers, uncooperative adapters, late events, empty deltas and user cancellation. Accelerated-deadline integration tests use a local server and actual pi to exercise pre-header silence, keep-alive-only streams, successful content, retry limits, HTTP cancellation and a workflow-style lifecycle watchdog. Integration tests also prove AG prompt rewriting and other-provider payload equivalence, guard-triggered native retry for tool arguments, text and reasoning over HTTP 200/201, disabled/exhausted retry budgets, request cancellation, and no tool execution. No real API keys are needed.
+
+GitHub Actions runs these checks and a SonarQube scan on every pull request and every push to `main`. Pull requests from forks skip only the scan, because GitHub does not give them the token.
 
 ## License
 
