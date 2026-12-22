@@ -3,8 +3,8 @@ import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const script = fileURLToPath(new URL("../scripts/release-version.sh", import.meta.url));
-const run = (tag: string) => spawnSync("bash", [script, tag], { encoding: "utf8" });
+const script = fileURLToPath(new URL("../scripts/release-version.ts", import.meta.url));
+const run = (tag: string) => spawnSync(process.execPath, ["--experimental-strip-types", script, tag], { encoding: "utf8" });
 
 test("a release tag becomes the npm version", () => {
 	for (const version of ["0.5.0", "1.20.3", "1.0.0-beta.1", "1.0.0-rc-1.0a"]) {
