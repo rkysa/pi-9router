@@ -20,9 +20,9 @@ export function configuredStreams(api: ProviderStreams, read: () => RouterSettin
 
 /** Pi can use its global adapter for models.json-only catalogs. Fill just the ordinary missing wire flag there. */
 export function optionalToolFieldsPayload(payload: unknown, model: SelectedModel | undefined, settings: RouterSettings): unknown | undefined {
-  if (!isRouterChat(model) || !isRecord(payload) || payload.model !== model.id || !Array.isArray(payload.tools) || !toolFixFor(settings, model).enabled) return;
+  if (!isRouterChat(model) || !isRecord(payload) || payload.model !== model.id || !Array.isArray(payload.tools) || !toolFixFor(settings, model).enabled) { return; }
   const needsFlag = (tool: unknown): tool is { type: "function"; function: Record<string, unknown> } =>
     isRecord(tool) && tool.type === "function" && isRecord(tool.function) && !Object.hasOwn(tool.function, "strict");
-  if (!payload.tools.some(needsFlag)) return;
+  if (!payload.tools.some(needsFlag)) { return; }
   return { ...payload, tools: payload.tools.map(tool => needsFlag(tool) ? { ...tool, function: { ...tool.function, strict: false } } : tool) };
 }

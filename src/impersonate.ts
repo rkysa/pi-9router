@@ -39,7 +39,7 @@ const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(s => 
  * Rather than throwing on every turn, impersonation steps aside and Pi keeps its own prompt.
  */
 export function isPromptOptions(value: unknown): value is PromptOptions {
-  if (!isRecord(value)) return false;
+  if (!isRecord(value)) { return false; }
   const { selectedTools, hiddenTools, toolSnippets, toolGuidelines, promptGuidelines, skills, cwd } = value;
   return strings(selectedTools) && (hiddenTools === undefined || strings(hiddenTools)) && isRecord(toolSnippets) && isRecord(toolGuidelines)
     && strings(promptGuidelines) && typeof cwd === "string" && Array.isArray(skills)
@@ -61,7 +61,7 @@ function toolsAndRules(o: PromptOptions) {
   const rules: string[] = [];
   const add = (rule: string) => {
     const r = rule.trim();
-    if (r && !rules.includes(r) && !PI_STYLE_RULES.has(r)) rules.push(r);
+    if (r && !rules.includes(r) && !PI_STYLE_RULES.has(r)) { rules.push(r); }
   };
   const has = (name: string) => declared.includes(name);
   if ((has("bash") || has("powershell")) && !has("grep") && !has("find") && !has("ls")) {
@@ -69,8 +69,8 @@ function toolsAndRules(o: PromptOptions) {
       : has("powershell") ? "Use PowerShell for file operations like listing, searching, and finding files"
       : "Use bash for file operations like ls, rg, find");
   }
-  for (const name of declared) for (const rule of o.toolGuidelines[name] ?? []) add(rule);
-  for (const rule of o.promptGuidelines) add(rule);
+  for (const name of declared) { for (const rule of o.toolGuidelines[name] ?? []) { add(rule); } }
+  for (const rule of o.promptGuidelines) { add(rule); }
   return { tools, rules: rules.map(r => `- ${r}`).join("\n"), declared };
 }
 
@@ -108,7 +108,7 @@ const defaultEnv: RenderEnv = {
 export function fill(text: string, values: Record<string, string>): string {
   const blocks = text.replace(/\{\{#(\w+)\}\}\n([^]*?)\{\{\/\1\}\}\n/g, (_m, name: string, body: string) => values[name] ? body : "");
   const filled = blocks.replace(/\{\{(\w+)\}\}/g, (m, name: string) => {
-    if (!(name in values)) throw new Error(`Unknown impersonation placeholder ${m}`);
+    if (!(name in values)) { throw new Error(`Unknown impersonation placeholder ${m}`); }
     return values[name];
   });
   return filled.replace(/\n{3,}/g, "\n\n").trim();
@@ -127,7 +127,7 @@ export function renderImpersonation(style: ImpersonateStyle, o: PromptOptions, m
     tools,
     rules,
     skills: visibleSkills(o, declared).map(skillLine[style]).join("\n"),
-    cwd: o.cwd.replace(/\\/g, "/"),
+    cwd: o.cwd.replaceAll("\\", "/"),
     model: used ? renderModel(used) : "",
     platform: env.platform,
     shell: env.shell,
@@ -140,8 +140,8 @@ export function renderImpersonation(style: ImpersonateStyle, o: PromptOptions, m
  * Never overrides a prompt the user or another extension supplied, and never touches an options object it does not recognize.
  */
 export function applyImpersonation(style: ImpersonateStyle, o: unknown, model?: PromptModel, env: RenderEnv = defaultEnv): "applied" | "custom-prompt" | "unsupported" {
-  if (!isPromptOptions(o)) return "unsupported";
-  if (o.customPrompt || o.forceSystemPrompt !== undefined) return "custom-prompt";
+  if (!isPromptOptions(o)) { return "unsupported"; }
+  if (o.customPrompt || o.forceSystemPrompt !== undefined) { return "custom-prompt"; }
   o.customPrompt = renderImpersonation(style, o, model, env);
   // Skills are now listed in the vendor's format; Pi would otherwise list them a second time.
   o.skills = [];

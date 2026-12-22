@@ -19,11 +19,11 @@ const DOCS_LINES = [
 
 function isBuiltinDocs(block: string): boolean {
   const lines = block.split("\n");
-  if (lines.length !== DOCS_LINES.length) return false;
+  if (lines.length !== DOCS_LINES.length) { return false; }
   return lines.every((line, index) => {
     if (index >= 1 && index <= 3) {
       const suffix = index === 1 ? "/README.md" : index === 2 ? "/docs" : "/examples (extensions, custom tools, SDK)";
-      const normalized = line.replace(/\\/g, "/");
+      const normalized = line.replaceAll("\\", "/");
       return normalized.startsWith(DOCS_LINES[index]) &&
         normalized.includes("/@earendil-works/pi-coding-agent/") && normalized.endsWith(suffix);
     }
@@ -33,14 +33,14 @@ function isBuiltinDocs(block: string): boolean {
 
 function rewriteSystem(text: string): string {
   // Only a default pi preamble, never quoted identities or custom system prompts.
-  if (text !== PI_IDENTITY && !text.startsWith(`${PI_IDENTITY}\n\n`)) return text;
+  if (text !== PI_IDENTITY && !text.startsWith(`${PI_IDENTITY}\n\n`)) { return text; }
   // Only inspect pi's own leading sections; cwd also precedes custom sections.
   const boundary = text.search(/^<(?:addendum|project_context|skills|cwd)>$/m);
   const prelude = boundary < 0 ? text : text.slice(0, boundary);
   const remainder = boundary < 0 ? "" : text.slice(boundary);
   let removed = false;
   const rewritten = prelude.replace(/^<docs>\n([^]*?)\n<\/docs>$/gm, (block, content: string) => {
-    if (removed || !isBuiltinDocs(content)) return block;
+    if (removed || !isBuiltinDocs(content)) { return block; }
     removed = true;
     return "";
   });
@@ -49,11 +49,11 @@ function rewriteSystem(text: string): string {
 
 /** Undefined means no replacement; never mutate the input or shared prompt state. */
 export function rewriteAgPayload(payload: unknown, model?: SelectedModel): unknown | undefined {
-  if (!isRouterChat(model) || !isAgRoute(model.id) || !isRecord(payload) || !Array.isArray(payload.messages)) return undefined;
+  if (!isRouterChat(model) || !isAgRoute(model.id) || !isRecord(payload) || !Array.isArray(payload.messages)) { return undefined; }
   // The adapter emits the current system prompt first. Never rewrite history.
   const first: unknown = payload.messages[0];
-  if (!isRecord(first) || first.role !== "system" || typeof first.content !== "string") return undefined;
+  if (!isRecord(first) || first.role !== "system" || typeof first.content !== "string") { return undefined; }
   const content = rewriteSystem(first.content);
-  if (content === first.content) return undefined;
+  if (content === first.content) { return undefined; }
   return { ...payload, messages: [{ ...first, content }, ...payload.messages.slice(1)] };
 }

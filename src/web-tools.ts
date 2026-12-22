@@ -24,14 +24,14 @@ function untrusted(source: string, text: string): string {
 export function formatSearchResponse(response: WebSearchResponse): string {
   const lines: string[] = [];
   const answer = typeof response.answer === "string" ? response.answer : response.answer?.text ?? null;
-  if (answer) lines.push("Answer:", answer, "");
+  if (answer) { lines.push("Answer:", answer, ""); }
 
   for (const r of response.results) {
     lines.push(`[${r.position}] ${r.title ?? "(no title)"}`);
     lines.push(`URL: ${r.url}`);
-    if (r.metadata?.author) lines.push(`Author: ${r.metadata.author}`);
-    if (r.published_at) lines.push(`Published: ${r.published_at}`);
-    if (r.snippet) lines.push(`Snippet: ${r.snippet}`);
+    if (r.metadata?.author) { lines.push(`Author: ${r.metadata.author}`); }
+    if (r.published_at) { lines.push(`Published: ${r.published_at}`); }
+    if (r.snippet) { lines.push(`Snippet: ${r.snippet}`); }
     lines.push("");
   }
 
@@ -43,10 +43,10 @@ export function formatSearchResponse(response: WebSearchResponse): string {
 /** Format a FetchResult into a compact string for the agent. */
 export function formatFetchResponse(result: FetchResult): string {
   const lines: string[] = [];
-  if (result.title) lines.push(`Title: ${result.title}`);
-  if (result.metadata?.author) lines.push(`Author: ${result.metadata.author}`);
-  if (result.metadata?.published_at) lines.push(`Published: ${result.metadata.published_at}`);
-  if (result.content?.text) lines.push("", result.content.text);
+  if (result.title) { lines.push(`Title: ${result.title}`); }
+  if (result.metadata?.author) { lines.push(`Author: ${result.metadata.author}`); }
+  if (result.metadata?.published_at) { lines.push(`Published: ${result.metadata.published_at}`); }
+  if (result.content?.text) { lines.push("", result.content.text); }
 
   const body = lines.join("\n").trim();
   return [`URL: ${result.url}`, `Provider: ${result.provider}`, "", body ? untrusted(result.url, body) : "(no readable content)"].join("\n");
@@ -60,7 +60,7 @@ async function outputFile(): Promise<string> {
     outputDir = await mkdtemp(join(tmpdir(), "pi-9router-"));
     if (!cleanupRegistered) {
       cleanupRegistered = true;
-      process.once("exit", () => { if (outputDir) rmSync(outputDir, { recursive: true, force: true }); });
+      process.once("exit", () => { if (outputDir) { rmSync(outputDir, { recursive: true, force: true }); } });
     }
   }
   return join(outputDir, `output-${randomUUID()}.txt`);
@@ -71,7 +71,7 @@ export interface ToolText { text: string; truncated: boolean; fullOutputPath?: s
 /** Keep large pages out of the model context while preserving the complete text. Never fails a result it already has. */
 export async function toolText(text: string): Promise<ToolText> {
   const truncated = truncateHead(text);
-  if (!truncated.truncated) return { text, truncated: false };
+  if (!truncated.truncated) { return { text, truncated: false }; }
   try {
     const path = await outputFile();
     await writeFile(path, text, { mode: 0o600 });

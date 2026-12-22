@@ -71,7 +71,7 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
           selectedPrefix: s => theme.fg("accent", s), selectedText: s => theme.fg("accent", s), description: s => theme.fg("muted", s),
           scrollInfo: s => theme.fg("dim", s), noMatch: () => theme.fg("warning", "  No matching choices"),
         });
-        if (keep !== undefined || !query) list.setSelectedIndex(Math.max(0, matches.findIndex(i => i.value === (keep ?? current))));
+        if (keep !== undefined || !query) { list.setSelectedIndex(Math.max(0, matches.findIndex(i => i.value === (keep ?? current)))); }
         return list;
       };
       let list = listFor("");
@@ -86,8 +86,8 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
         },
         footer: inner => `${inner >= layout.wideFooterWidth ? "Type to filter · ↑↓ Move · " : ""}Enter ${action} · Esc Back`,
         handleInput(data, { confirm, nav }) {
-          if (confirm) { const item = list.getSelectedItem(); if (item) choose(item.value); }
-          else if (nav) list.handleInput(data);
+          if (confirm) { const item = list.getSelectedItem(); if (item) { choose(item.value); } }
+          else if (nav) { list.handleInput(data); }
           else { field.handleInput(data); list = listFor(field.getValue()); }
         },
         setFocused(v) { field.focused = v; },
@@ -103,7 +103,7 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
         hintRows: editorHintRows,
         fields: inner => field.render(inner),
         footer: () => `Enter ${action} · Esc Back`,
-        handleInput(data, { confirm }) { if (confirm) submit(field.getValue().trim()); else field.handleInput(data); },
+        handleInput(data, { confirm }) { if (confirm) { submit(field.getValue().trim()); } else { field.handleInput(data); } },
         setFocused(v) { field.focused = v; },
         invalidate() { field.invalidate(); },
       };
@@ -116,7 +116,7 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
         hintRows: capacity => Math.max(1, capacity - 1),
         fields: () => [],
         footer: () => "Esc Back",
-        handleInput(_data, { confirm }) { if (confirm) back(); },
+        handleInput(_data, { confirm }) { if (confirm) { back(); } },
         setFocused() {},
         invalidate() {},
       };
@@ -124,10 +124,10 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
 
     function pickModel() {
       const known = new Map<string, SelectedModel>();
-      for (const m of ctx.modelRegistry.getAll()) if (isRouterChat(m)) known.set(m.id, m);
-      if (isRouterChat(ctx.model)) known.set(ctx.model.id, ctx.model);
+      for (const m of ctx.modelRegistry.getAll()) { if (isRouterChat(m)) { known.set(m.id, m); } }
+      if (isRouterChat(ctx.model)) { known.set(ctx.model.id, ctx.model); }
       const isExact = (id: string) => { try { exactSelector(id); return true; } catch { return false; } };
-      const ids = [...new Set([...known.keys(), ...Object.keys(view.settings.toolFix ?? {})])].filter(isExact).sort();
+      const ids = [...new Set([...known.keys(), ...Object.keys(view.settings.toolFix ?? {})])].filter(isExact).sort((a, b) => a.localeCompare(b));
       const select = (id: string) => {
         exactSelector(id);
         edit(modelRow(view.settings, known.get(id) ?? { id, provider: PROVIDER_ID, api: ROUTER_API }), id);
@@ -135,8 +135,8 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
       const items = [{ label: "Enter a model ID or alias…", value: "" }, ...ids.map(id => ({ label: id, value: id,
         description: Object.hasOwn(view.settings.toolFix ?? {}, id) ? "Your rule" : undefined }))];
       pages.push(listPage("Model exceptions", "Choose a 9router model or enter an alias not in the list.", items, "", "Choose", id => {
-        if (id) select(id);
-        else pages.push(textPage("Model ID or alias", "For example: cx/gpt-5.4 or my-coding-alias.", "Exact model ID or alias", "Choose", s => select(stripProviderPrefix(s))));
+        if (id) { select(id); }
+        else { pages.push(textPage("Model ID or alias", "For example: cx/gpt-5.4 or my-coding-alias.", "Exact model ID or alias", "Choose", s => select(stripProviderPrefix(s)))); }
       }));
     }
 
@@ -169,8 +169,8 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
     return {
       capturesViewportInput: true,
       get focused() { return focused; },
-      set focused(v: boolean) { focused = v; for (const p of pages) p.setFocused(v); },
-      invalidate() { for (const p of pages) p.invalidate(); },
+      set focused(v: boolean) { focused = v; for (const p of pages) { p.setFocused(v); } },
+      invalidate() { for (const p of pages) { p.invalidate(); } },
       render(width: number) {
         const page = pages.at(-1), inner = Math.max(1, width - layout.frameColumns), capacity = bodyRows(tui.terminal.rows);
         const wrap = (s: string, max: number) => wrapTextWithAnsi(cleanText(s), inner).slice(0, max).map(line => theme.fg("muted", line));
@@ -181,7 +181,7 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
           // Leave room for the heading, the input line and an optional scroll indicator.
           const fields = page.fields(inner, capacity - hints.length - layout.editorChromeRows - Number(error));
           body = [theme.fg("accent", theme.bold(cleanText(page.heading()))), ...hints, ...fields];
-          if (error) body = [...body.slice(0, Math.max(0, capacity - 1)), message];
+          if (error) { body = [...body.slice(0, Math.max(0, capacity - 1)), message]; }
           footer = page.footer(inner);
         } else {
           const row = view.rows[selected];
@@ -199,9 +199,9 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
         const up = keys.matches(data, "tui.select.up"), down = keys.matches(data, "tui.select.down");
         try {
           if (cancel) { if (!page) { done(); return; } back(); }
-          else if (page) page.handleInput(data, { confirm, nav: up || down || matchesKey(data, Key.pageUp) || matchesKey(data, Key.pageDown) });
-          else if (confirm || matchesKey(data, Key.right)) edit(view.rows[selected]);
-          else if (up || down) selected = (selected + (up ? -1 : 1) + view.rows.length) % view.rows.length;
+          else if (page) { page.handleInput(data, { confirm, nav: up || down || matchesKey(data, Key.pageUp) || matchesKey(data, Key.pageDown) }); }
+          else if (confirm || matchesKey(data, Key.right)) { edit(view.rows[selected]); }
+          else if (up || down) { selected = (selected + (up ? -1 : 1) + view.rows.length) % view.rows.length; }
         } catch (e) { notice = e instanceof Error ? e.message : "Could not save this setting."; error = true; }
         tui.requestRender();
       },

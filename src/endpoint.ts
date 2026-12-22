@@ -16,7 +16,10 @@ export function modelsJsonPath(): string {
 
 /** Ensure the OpenAI-compatible base URL ends with /v1. */
 export function normalizeBaseUrl(url: string): string {
-  const trimmed = url.trim().replace(/\/+$/, "");
+  let trimmed = url.trim();
+  while (trimmed.endsWith("/")) {
+    trimmed = trimmed.slice(0, -1);
+  }
   return trimmed.endsWith("/v1") ? trimmed : `${trimmed}/v1`;
 }
 
@@ -28,7 +31,7 @@ export function readBaseUrl(): { baseUrl: string; warning?: string } {
   let text: string;
   try { text = readFileSync(modelsJsonPath(), "utf8"); }
   catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") return { baseUrl: DEFAULT_BASE_URL };
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") { return { baseUrl: DEFAULT_BASE_URL }; }
     return { baseUrl: DEFAULT_BASE_URL, warning: `Cannot read ${modelsJsonPath()}: ${error instanceof Error ? error.message : String(error)}. 9router uses ${DEFAULT_BASE_URL}.` };
   }
   let parsed: unknown;
@@ -47,8 +50,8 @@ const LOOPBACK_NAMES = new Set(["localhost", "localhost.localdomain"]);
 /** Loopback host names and literal addresses (127.0.0.0/8, ::1). */
 export function isLoopbackHost(hostname: string): boolean {
   const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (LOOPBACK_NAMES.has(host) || host.endsWith(".localhost")) return true;
-  if (isIP(host) === 4) return host.startsWith("127.");
+  if (LOOPBACK_NAMES.has(host) || host.endsWith(".localhost")) { return true; }
+  if (isIP(host) === 4) { return host.startsWith("127."); }
   return host === "::1";
 }
 

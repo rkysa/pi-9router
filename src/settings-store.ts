@@ -33,12 +33,12 @@ export class SettingsStore implements SettingsSource {
   private read(reuse: boolean): { settings: RouterSettings; stamp?: string } {
     let fd: number;
     try { fd = openSync(this.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK); }
-    catch (error) { if (hasCode(error, "ENOENT")) return { settings: {} }; throw error; }
+    catch (error) { if (hasCode(error, "ENOENT")) { return { settings: {} }; } throw error; }
     try {
       const file = fstatSync(fd);
-      if (!file.isFile() || file.size > maxBytes) throw new Error(`Expected a regular settings file of at most ${maxLabel}.`);
+      if (!file.isFile() || file.size > maxBytes) { throw new Error(`Expected a regular settings file of at most ${maxLabel}.`); }
       const stamp = `${file.dev}:${file.ino}:${file.size}:${file.mtimeMs}:${file.ctimeMs}`;
-      if (reuse && stamp === this.stamp) return { settings: this.lastGood, stamp };
+      if (reuse && stamp === this.stamp) { return { settings: this.lastGood, stamp }; }
       const raw = readFileSync(fd, "utf8");
       let parsed: unknown;
       try { parsed = JSON.parse(raw); } catch { throw new Error("Invalid JSON."); }
@@ -70,7 +70,7 @@ export class SettingsStore implements SettingsSource {
     let fd: number;
     try { fd = openSync(lock, "wx", 0o600); }
     catch (error) {
-      if (hasCode(error, "EEXIST")) throw new Error(`Settings are being edited. Retry; if no writer is running, remove the stale lock: ${lock}`);
+      if (hasCode(error, "EEXIST")) { throw new Error(`Settings are being edited. Retry; if no writer is running, remove the stale lock: ${lock}`); }
       throw error;
     }
     try {
@@ -79,19 +79,28 @@ export class SettingsStore implements SettingsSource {
       change(next);
       validateSettings(next);
       const json = JSON.stringify(next, null, 2) + "\n";
-      if (Buffer.byteLength(json) > maxBytes) throw new Error(`Settings would exceed ${maxLabel}.`);
+      if (Buffer.byteLength(json) > maxBytes) { throw new Error(`Settings would exceed ${maxLabel}.`); }
       const tmp = `${this.path}.${randomUUID()}.tmp`;
       const out = openSync(tmp, "wx", 0o600);
       try {
         try { writeFileSync(out, json); } finally { closeSync(out); }
         renameSync(tmp, this.path);
-      } finally { try { unlinkSync(tmp); } catch (error) { if (!hasCode(error, "ENOENT")) throw error; } }
+      } catch (error) {
+        try {
+          unlinkSync(tmp);
+        } catch (cleanupError) {
+          // Lead with why the save failed; the leftover temporary file is secondary.
+          const reason = error instanceof Error ? error.message : "Settings save failed";
+          throw new AggregateError([error, cleanupError], `${reason} (temporary file left behind: ${tmp})`, { cause: error });
+        }
+        throw error;
+      }
       this.lastGood = next;
       this.stamp = undefined; // the next load re-stats the renamed file
     } finally {
       try { closeSync(fd); } finally {
         // A lock removed by hand must not replace the real result (or turn a successful save into a failure).
-        try { unlinkSync(lock); } catch (error) { if (!hasCode(error, "ENOENT")) throw error; }
+        try { unlinkSync(lock); } catch (error) { if (!hasCode(error, "ENOENT")) { throw error; } }
       }
     }
   }

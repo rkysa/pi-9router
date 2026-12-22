@@ -8,7 +8,7 @@ import type { SettingsSource } from "./settings-store.ts";
 function retryLabel(ctx: ExtensionCommandContext) {
   // Read Pi's own merged disk settings, respecting project trust. Do not implement another retry loop.
   const piSettings = SettingsManager.create(ctx.cwd, getAgentDir(), { projectTrusted: ctx.isProjectTrusted() });
-  if (piSettings.drainErrors().length) return "Follow Pi (could not read its retry settings)";
+  if (piSettings.drainErrors().length) { return "Follow Pi (could not read its retry settings)"; }
   const policy = piSettings.getRetrySettings();
   return policy.enabled ? `Follow Pi · up to ${policy.maxRetries} ${policy.maxRetries === 1 ? "retry" : "retries"}` : "Follow Pi · retries disabled";
 }
@@ -39,7 +39,7 @@ export function registerConfig(pi: ExtensionAPI, store: SettingsSource, nativeCa
         if (args[0] === "set") { report(ctx, save(parseArgs(args.slice(1), ctx.model))); return; }
         if (args.length === 1 && args[0] === "help") { report(ctx, help); return; }
         if (args.length === 1 && args[0] === "status") { report(ctx, status()); return; }
-        if (args.length) throw new Error(help);
+        if (args.length) { throw new Error(help); }
         if (ctx.mode !== "tui") { report(ctx, `The settings panel requires Pi’s terminal. Use /9router-config set or status.\n${status()}`); return; }
         await showConfigPanel(ctx, store.path, snapshot, save);
       } catch (error) { report(ctx, error instanceof Error ? error.message : "Cannot read or save 9router settings", "error"); }

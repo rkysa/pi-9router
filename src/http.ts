@@ -20,7 +20,7 @@ export async function withDeadline<T>(parent: AbortSignal | undefined, ms: numbe
   try {
     return await request(signal);
   } catch (error) {
-    if (timeout.aborted && !parent?.aborted) throw new Error(`${label} timed out after ${seconds(ms)}`);
+    if (timeout.aborted && !parent?.aborted) { throw new Error(`${label} timed out after ${seconds(ms)}`); }
     throw error;
   }
 }
@@ -32,14 +32,14 @@ export async function readCapped(response: Response, max = MAX_RESPONSE_BYTES): 
     await response.body?.cancel().catch(() => {});
     throw tooLarge();
   }
-  if (!response.body) return "";
+  if (!response.body) { return ""; }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let size = 0;
   let text = "";
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) break;
+    if (done) { break; }
     size += value.byteLength;
     if (size > max) {
       await reader.cancel().catch(() => {});
@@ -52,9 +52,9 @@ export async function readCapped(response: Response, max = MAX_RESPONSE_BYTES): 
 
 /** The message of a `{ error: { message } }`, `{ error: "…" }` or `{ message }` body, or undefined. */
 export function errorMessageOf(value: unknown): string | undefined {
-  if (typeof value === "string" && value.trim()) return value;
-  if (!isRecord(value)) return undefined;
-  if (typeof value.message === "string" && value.message.trim()) return value.message;
+  if (typeof value === "string" && value.trim()) { return value; }
+  if (!isRecord(value)) { return undefined; }
+  if (typeof value.message === "string" && value.message.trim()) { return value.message; }
   return value.error === undefined ? undefined : errorMessageOf(value.error);
 }
 

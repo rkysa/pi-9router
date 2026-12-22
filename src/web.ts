@@ -154,14 +154,14 @@ function buildHeaders(
   json = false,
 ): Record<string, string> {
   const headers: Record<string, string> = {};
-  if (json) headers["Content-Type"] = "application/json";
+  if (json) { headers["Content-Type"] = "application/json"; }
 
   for (const [key, value] of Object.entries(options?.headers ?? {})) {
-    if (apiKey && key.toLowerCase() === "authorization") continue;
+    if (apiKey && key.toLowerCase() === "authorization") { continue; }
     headers[key] = value;
   }
 
-  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  if (apiKey) { headers.Authorization = `Bearer ${apiKey}`; }
 
   return headers;
 }
@@ -177,7 +177,7 @@ async function requestJson(
   return withDeadline(options?.signal, timeoutMs, async signal => {
     const response = await fetch(url, { ...init, signal });
     const text = await readCapped(response);
-    if (!response.ok) throw new Error(`${label}HTTP ${response.status}${bodySuffix(text)}`);
+    if (!response.ok) { throw new Error(`${label}HTTP ${response.status}${bodySuffix(text)}`); }
     try { return JSON.parse(text) as unknown; }
     catch { throw new Error(`${label}invalid JSON response (HTTP ${response.status}): ${excerpt(text, 200)}`); }
   }, `${label}request`);
@@ -185,7 +185,7 @@ async function requestJson(
 
 /** Throw the body's own `error` (sent with HTTP 200 by some providers), so fallback can move past it. */
 function throwBodyError(data: Record<string, unknown>): void {
-  if (data.error !== undefined && data.error !== null) throw new Error(errorMessageOf(data.error) ?? "provider returned an error");
+  if (data.error !== undefined && data.error !== null) { throw new Error(errorMessageOf(data.error) ?? "provider returned an error"); }
 }
 
 /**
@@ -202,7 +202,7 @@ export async function get_web_models(
 ): Promise<WebModelsResponse> {
   const timeoutMs = Math.min(WEB_DISCOVERY_TIMEOUT_MS, options?.timeoutMs ?? Infinity);
   const data = await requestJson(`${baseUrl}/models/web`, { headers: buildHeaders(apiKey, options) }, options, timeoutMs, "get_web_models failed: ");
-  if (!isRecord(data) || !Array.isArray(data.data)) throw new Error("get_web_models failed: response has no data array");
+  if (!isRecord(data) || !Array.isArray(data.data)) { throw new Error("get_web_models failed: response has no data array"); }
   // Drop malformed entries here, so one bad entry never ends fallback early.
   const models = data.data.filter((m): m is WebModel => isRecord(m) && typeof m.id === "string" && m.id.trim() !== "" && (m.kind === "webSearch" || m.kind === "webFetch"));
   return { object: typeof data.object === "string" ? data.object : "list", data: kind ? models.filter(m => m.kind === kind) : models };
@@ -279,14 +279,14 @@ async function _do_search(
     search_type: args.search_type,
   };
 
-  if (args.max_results !== undefined) body.max_results = args.max_results;
-  if (args.country != null) body.country = args.country;
-  if (args.language != null) body.language = args.language;
+  if (args.max_results !== undefined) { body.max_results = args.max_results; }
+  if (args.country != null) { body.country = args.country; }
+  if (args.language != null) { body.language = args.language; }
 
   const data = await requestJson(`${baseUrl}/search`, { method: "POST", headers: buildHeaders(apiKey, options, true), body: JSON.stringify(body) }, options, options?.timeoutMs ?? WEB_REQUEST_TIMEOUT_MS);
-  if (!isRecord(data)) throw new Error("search response is not a JSON object");
+  if (!isRecord(data)) { throw new Error("search response is not a JSON object"); }
   throwBodyError(data);
-  if (!Array.isArray(data.results)) throw new Error("search response has no results array");
+  if (!Array.isArray(data.results)) { throw new Error("search response has no results array"); }
   const { error: _, ...result } = data;
   return { ...result, results: data.results.filter((r): r is SearchResult => isRecord(r) && typeof r.url === "string") } as unknown as WebSearchResponse;
 }
@@ -327,10 +327,10 @@ function isPrivateV4(address: string): boolean {
 
 function isPrivateV6(address: string): boolean {
   const a = address.toLowerCase();
-  if (a === "::" || a === "::1") return true;
+  if (a === "::" || a === "::1") { return true; }
   const mapped = /^::ffff:(.+)$/.exec(a)?.[1];
   if (mapped) {
-    if (isIP(mapped) === 4) return isPrivateV4(mapped);
+    if (isIP(mapped) === 4) { return isPrivateV4(mapped); }
     // WHATWG URL writes ::ffff:127.0.0.1 as ::ffff:7f00:1
     const [hi, lo] = mapped.split(":").map(h => Number.parseInt(h, 16));
     return !Number.isNaN(hi) && !Number.isNaN(lo) && isPrivateV4(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
@@ -347,11 +347,11 @@ export function assertPublicHttpUrl(url: string): void {
   let parsed: URL;
   try { parsed = new URL(url); } catch { throw new Error(`web_fetch needs an absolute http(s) URL, got: ${excerpt(url, 200)}`); }
   const reject = () => { throw new Error(`web_fetch only fetches public http(s) URLs, not ${parsed.protocol}//${parsed.hostname}`); };
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") reject();
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") { reject(); }
   const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
-  if (host === "localhost" || host.endsWith(".localhost")) reject();
+  if (host === "localhost" || host.endsWith(".localhost")) { reject(); }
   const family = isIP(host);
-  if ((family === 4 && isPrivateV4(host)) || (family === 6 && isPrivateV6(host))) reject();
+  if ((family === 4 && isPrivateV4(host)) || (family === 6 && isPrivateV6(host))) { reject(); }
 }
 
 async function _do_fetch(
@@ -362,9 +362,9 @@ async function _do_fetch(
   options?: WebRequestOptions,
 ): Promise<FetchResult> {
   const data = await requestJson(`${baseUrl}/web/fetch`, { method: "POST", headers: buildHeaders(apiKey, options, true), body: JSON.stringify({ model: provider, url }) }, options, options?.timeoutMs ?? WEB_REQUEST_TIMEOUT_MS);
-  if (!isRecord(data)) throw new Error("fetch response is not a JSON object");
+  if (!isRecord(data)) { throw new Error("fetch response is not a JSON object"); }
   throwBodyError(data);
-  if (typeof data.url !== "string") throw new Error("fetch response has no url");
+  if (typeof data.url !== "string") { throw new Error("fetch response has no url"); }
   const { error: _, ...result } = data;
   return result as unknown as FetchResult;
 }

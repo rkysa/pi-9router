@@ -69,11 +69,11 @@ const validators: { [K in keyof Required<RouterSettings>]: (value: unknown) => s
 };
 
 export function validateSettings(value: unknown): RouterSettings {
-  if (!isRecord(value)) throw new Error("Expected a JSON object.");
+  if (!isRecord(value)) { throw new Error("Expected a JSON object."); }
   for (const [key, v] of Object.entries(value)) {
-    if (!Object.hasOwn(validators, key)) throw new Error("Unrecognized 9router setting; check the file before editing.");
+    if (!Object.hasOwn(validators, key)) { throw new Error("Unrecognized 9router setting; check the file before editing."); }
     const problem = validators[key as keyof RouterSettings](v);
-    if (problem) throw new Error(problem);
+    if (problem) { throw new Error(problem); }
   }
   return value as RouterSettings;
 }

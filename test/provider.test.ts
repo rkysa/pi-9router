@@ -86,7 +86,7 @@ test("reads new top-level limit aliases, clamps output and ignores invalid neste
 
 test("discovery honors pi's effective endpoint, credential and signal, and skips malformed entries", async () => {
   const controller = new AbortController();
-  const ctx = refreshContext({ baseUrl: "https://override.example/", credential: { type: "api_key", key: "test-key" }, signal: controller.signal });
+  const ctx = refreshContext({ baseUrl: "https://override.example//", credential: { type: "api_key", key: "test-key" }, signal: controller.signal });
   const calls = recordFetch(() => Response.json({ object: "list", data: [{ id: "ok" }, { name: "invalid" }, { id: " " }, null, "text", { id: 7 }] }));
   const models = await fetchModels(ctx);
   assert.deepEqual(models.map(m => m.id), ["ok"]);

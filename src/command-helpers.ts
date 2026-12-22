@@ -7,8 +7,8 @@ export type ReportLevel = "info" | "warning" | "error";
  * into a no-op, so diagnostics go to stderr instead, keeping JSON stdout clean.
  */
 export function report(ctx: Pick<ExtensionContext, "hasUI" | "ui">, text: string, level: ReportLevel = "info"): void {
-  if (ctx.hasUI) ctx.ui.notify(text, level);
-  else process.stderr.write(`${text}\n`);
+  if (ctx.hasUI) { ctx.ui.notify(text, level); }
+  else { process.stderr.write(`${text}\n`); }
 }
 
 /** Slash-command completions for a fixed list of choices. */

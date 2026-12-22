@@ -30,14 +30,14 @@ export interface ToolFix { enabled: boolean; source: string; managedByPi?: true 
 
 /** Shared by request handling and the panel's preview of what resetting a model will do. */
 export function familyToolFix(s: RouterSettings, family?: Family): ToolFix {
-  if (!family) return { enabled: false, source: "no rule for this route" };
+  if (!family) { return { enabled: false, source: "no rule for this route" }; }
   const saved = savedToolRule(s, family);
   return saved === undefined ? { enabled: true, source: `default for ${family}` } : { enabled: saved, source: `your rule for ${family}` };
 }
 
 /** Pi already merges provider, model and modelOverrides compat. Never overwrite an explicit flag. */
 export function toolFixFor(settings: RouterSettings, model?: SelectedModel): ToolFix {
-  if (!isRouterChat(model)) return { enabled: false, source: "not a 9router Chat Completions model" };
+  if (!isRouterChat(model)) { return { enabled: false, source: "not a 9router Chat Completions model" }; }
   const compat = model.compat;
   if (compat && "supportsStrictMode" in compat && typeof compat.supportsStrictMode === "boolean") {
     return { enabled: compat.supportsStrictMode, source: "set in models.json", managedByPi: true };

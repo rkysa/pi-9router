@@ -46,7 +46,7 @@ export { fetchModels, mapModel } from "./models.ts";
 /** An API key must survive being pasted with a trailing newline, but never carry whitespace into a header. */
 export function validApiKey(input: string): string {
   const key = input.trim();
-  if (!key || /\s/.test(key)) throw new Error("9router API key must be a non-empty value without spaces or line breaks.");
+  if (!key || /\s/.test(key)) { throw new Error("9router API key must be a non-empty value without spaces or line breaks."); }
   return key;
 }
 
@@ -70,9 +70,9 @@ export default function (pi: ExtensionAPI): void {
           return { type: "api_key", key };
         },
         async resolve({ ctx, credential }) {
-          if (credential?.key) return { auth: { apiKey: credential.key }, source: "stored API key" };
+          if (credential?.key) { return { auth: { apiKey: credential.key }, source: "stored API key" }; }
           const envKey = await ctx.env(API_KEY_ENV);
-          if (envKey) return { auth: { apiKey: envKey }, source: API_KEY_ENV };
+          if (envKey) { return { auth: { apiKey: envKey }, source: API_KEY_ENV }; }
           return undefined;
         },
       },
@@ -95,12 +95,12 @@ export default function (pi: ExtensionAPI): void {
   ];
   pi.on("before_provider_request", (event, ctx) => {
     const model = ctx.model;
-    if (!isRouterChat(model)) return;
-    if (hasNativeCatalog() && !isAgRoute(model.id)) return; // nothing applies: skip the settings read
+    if (!isRouterChat(model)) { return; }
+    if (hasNativeCatalog() && !isAgRoute(model.id)) { return; } // nothing applies: skip the settings read
     const settings = store.current();
     let payload: unknown = event.payload, changed = false;
     for (const step of rewrites) {
-      if (!step.applies(model, settings)) continue;
+      if (!step.applies(model, settings)) { continue; }
       const next = step.rewrite(payload, model, settings);
       if (next !== undefined) { payload = next; changed = true; }
     }
@@ -110,10 +110,10 @@ export default function (pi: ExtensionAPI): void {
   let warnedInsecure = false;
   pi.on("session_start", async (_event, ctx) => {
     const { warning } = store.load();
-    if (warning) report(ctx, warning, "warning");
+    if (warning) { report(ctx, warning, "warning"); }
     const endpoint = readBaseUrl();
-    if (endpoint.warning) report(ctx, endpoint.warning, "warning");
-    if (warnedInsecure) return;
+    if (endpoint.warning) { report(ctx, endpoint.warning, "warning"); }
+    if (warnedInsecure) { return; }
     try {
       const { baseUrl, apiKey } = await resolveRouterAuth(ctx);
       if (apiKey && isInsecureRemote(baseUrl)) {

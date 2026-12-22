@@ -33,8 +33,8 @@ function toTokenCount(value: unknown): number | undefined {
     const count = Math.floor(value);
     return count > 0 ? count : undefined;
   }
-  if (typeof value !== "string") return undefined;
-  const normalized = value.replace(/,/g, "").trim();
+  if (typeof value !== "string") { return undefined; }
+  const normalized = value.replaceAll(",", "").trim();
   const n = Math.floor(Number(normalized));
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
@@ -62,7 +62,7 @@ const MAX_TOKENS_KEYS = [
 function firstTokenCount(entry: RouterModel, keys: string[]): number | undefined {
   for (const key of keys) {
     const count = toTokenCount(entry[key]);
-    if (count !== undefined) return count;
+    if (count !== undefined) { return count; }
   }
   return undefined;
 }
@@ -85,7 +85,7 @@ function thinkingLevelMap(entry: RouterModel): ThinkingLevelMap | undefined {
   if (advertised.includes("thinking") && !levels.some((level) => level !== "off" && mapping[level])) {
     mapping.high = "high"; // 9router normalizes any enabled effort to binary thinking.
   }
-  if (entry.capabilities?.thinkingCanDisable === false) mapping.off = null;
+  if (entry.capabilities?.thinkingCanDisable === false) { mapping.off = null; }
   // Unknown future-only levels must not leave pi with zero selectable levels.
   return Object.values(mapping).some((value) => value !== null) ? mapping : undefined;
 }
@@ -149,7 +149,7 @@ export async function fetchModels(context: RefreshModelsContext): Promise<readon
   const payload = await withDeadline(context.signal, DISCOVERY_TIMEOUT_MS, async signal => {
     const response = await fetch(`${baseUrl}/models`, { headers, signal });
     const body = await readCapped(response);
-    if (!response.ok) throw new Error(`9router discovery failed: HTTP ${response.status}${bodySuffix(body)}`);
+    if (!response.ok) { throw new Error(`9router discovery failed: HTTP ${response.status}${bodySuffix(body)}`); }
     try { return JSON.parse(body) as unknown; }
     catch { throw new Error("9router discovery failed: the /models response is not JSON"); }
   }, "9router discovery");

@@ -25,8 +25,8 @@ export function registerImpersonation(pi: ExtensionAPI, store: Pick<SettingsSour
       const arg = input.trim();
       try {
         if (!arg || arg === "status") { report(ctx, `Impersonation: ${describeImpersonation(mode())}\n${usage}`); return; }
-        if (!isImpersonateSetting(arg)) throw new Error(usage);
-        store.update(s => { if (arg === "off") delete s.impersonate; else s.impersonate = arg; });
+        if (!isImpersonateSetting(arg)) { throw new Error(usage); }
+        store.update(s => { if (arg === "off") { delete s.impersonate; } else { s.impersonate = arg; } });
         warnedCustom = warnedFailure = false;
         showStatus(ctx);
         report(ctx, `Impersonation: ${describeImpersonation(arg)}. Applies from your next message.`);
@@ -38,7 +38,7 @@ export function registerImpersonation(pi: ExtensionAPI, store: Pick<SettingsSour
 
   pi.on("before_agent_start", (event, ctx) => {
     const current = mode();
-    if (current === "off") return;
+    if (current === "off") { return; }
     let result: ReturnType<typeof applyImpersonation>;
     try { result = applyImpersonation(current, event.systemPromptOptions, ctx.model); }
     catch (error) {
