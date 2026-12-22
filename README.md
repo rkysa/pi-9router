@@ -255,6 +255,12 @@ Unit tests cover current/legacy model metadata, endpoint/auth composition, web-p
 
 GitHub Actions runs these checks and a SonarQube scan on every pull request and every push to `main`. Pull requests from forks skip only the scan, because GitHub does not give them the token.
 
+### Releasing
+
+Publish a GitHub release from `main` with a tag such as `v0.5.0`. `.github/workflows/release.yml` runs the tests and publishes that version to npm. The version always comes from the tag; the one in `package.json` is replaced during publishing and does not need a bump. Pre-releases (`v0.5.0-beta.1`, or the pre-release checkbox) go to the npm `next` tag, so normal installs do not pick them up.
+
+npm accepts the workflow as a [trusted publisher](https://docs.npmjs.com/trusted-publishers), so there is no npm token to store or rotate.
+
 ## License
 
 MIT
