@@ -38,7 +38,7 @@ export function validTimeout(seconds: unknown): seconds is number {
 }
 
 export function validateSettings(value: unknown): RouterSettings {
-  if (!isRecord(value)) { throw new Error("Expected a JSON object."); }
+  if (!isRecord(value)) throw new Error("Expected a JSON object.");
   for (const [key, v] of Object.entries(value)) {
     switch (key) {
       case "toolFix":
@@ -47,13 +47,13 @@ export function validateSettings(value: unknown): RouterSettings {
         }
         break;
       case "firstContentTimeoutSeconds":
-        if (v !== null && !validTimeout(v)) { throw new Error(`Expected firstContentTimeoutSeconds to be 1–${maxTimeoutSeconds}, or null for off.`); }
+        if (v !== null && !validTimeout(v)) throw new Error(`Expected firstContentTimeoutSeconds to be 1–${maxTimeoutSeconds}, or null for off.`);
         break;
       case "antigravityPrompt": case "repetitionGuard": case "webFallback":
-        if (typeof v !== "boolean") { throw new Error(`Expected ${key} to be a boolean.`); }
+        if (typeof v !== "boolean") throw new Error(`Expected ${key} to be a boolean.`);
         break;
       case "impersonate":
-        if (!isImpersonateSetting(v)) { throw new Error("Expected impersonate to be off, codex, claude or antigravity."); }
+        if (!isImpersonateSetting(v)) throw new Error("Expected impersonate to be off, codex, claude or antigravity.");
         break;
       default: throw new Error("Unrecognized 9router setting; check the file before editing.");
     }

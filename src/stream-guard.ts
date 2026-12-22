@@ -150,15 +150,15 @@ export function guardProviderStreams(
         };
         try {
           for await (const event of inner) {
-            if (terminal) { break; } // late events after deadline/cancellation are discarded
+            if (terminal) break; // late events after deadline/cancellation are discarded
             if (event.type === "done" || event.type === "error") {
-              if (tripped) { finish(event.type === "done" ? event.message : event.error); }
+              if (tripped) finish(event.type === "done" ? event.message : event.error);
               else { output.push(event); terminal = true; }
               break;
             }
             partial = event.partial;
-            if (tripped) { continue; }
-            if (event.type === "start") { detectors?.clear(); }
+            if (tripped) continue;
+            if (event.type === "start") detectors?.clear();
             if (event.type === "toolcall_start" || event.type === "text_start" || event.type === "thinking_start") {
               detectors?.delete(`${event.type.replace("_start", "_delta")}:${event.contentIndex}`);
             }
@@ -181,24 +181,20 @@ export function guardProviderStreams(
             }
             output.push(event);
           }
-          if (!terminal && !partial) { throw new Error("upstream_stream_read_error: stream ended without terminal event"); }
+          if (!terminal && !partial) throw new Error("upstream_stream_read_error: stream ended without terminal event");
           if (!terminal && partial) {
-            if (tripped) { finish(partial); }
-            else {
-              output.push({ type: "error", reason: parent?.aborted ? "aborted" : "error", error: {
-                ...partial, stopReason: parent?.aborted ? "aborted" : "error", errorMessage: "upstream_stream_read_error: stream ended without terminal event",
-              } });
-            }
+            if (tripped) finish(partial);
+            else output.push({ type: "error", reason: parent?.aborted ? "aborted" : "error", error: {
+              ...partial, stopReason: parent?.aborted ? "aborted" : "error", errorMessage: "upstream_stream_read_error: stream ended without terminal event",
+            } });
           }
         } catch (error) {
-          if (terminal) { return; }
+          if (terminal) return;
           if (partial) {
-            if (tripped) { finish(partial); }
-            else {
-              output.push({ type: "error", reason: parent?.aborted ? "aborted" : "error", error: {
-                ...partial, stopReason: parent?.aborted ? "aborted" : "error", errorMessage: String(error),
-              } });
-            }
+            if (tripped) finish(partial);
+            else output.push({ type: "error", reason: parent?.aborted ? "aborted" : "error", error: {
+              ...partial, stopReason: parent?.aborted ? "aborted" : "error", errorMessage: String(error),
+            } });
           } else {
             // Native adapter normally emits its own setup error, but ensure result()
             // still settles if a custom stream unexpectedly throws before start.

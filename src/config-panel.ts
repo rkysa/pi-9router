@@ -102,10 +102,10 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
         if (page) {
           const heading = theme.fg("accent", theme.bold(cleanText(page.kind !== "info" && page.action === "Save" ? `Edit ${page.title}` : page.title)));
           const hints = wrap(page.hint, page.kind === "info" ? Math.max(1, capacity - 1) : Math.max(0, Math.min(4, capacity - 5)));
-          if (page.kind === "list") { page.fit(capacity - hints.length - 3 - Number(error)); } // heading, input and optional scroll indicator
+          if (page.kind === "list") page.fit(capacity - hints.length - 3 - Number(error)); // heading, input and optional scroll indicator
           const fields = page.kind === "info" ? [] : [...page.input.render(inner), ...(page.kind === "list" ? page.list.render(inner) : [])];
           body = [heading, ...hints, ...fields];
-          if (error) { body = [...body.slice(0, Math.max(0, capacity - 1)), message]; }
+          if (error) body = [...body.slice(0, Math.max(0, capacity - 1)), message];
           footer = page.kind === "info" ? "Esc Back" : `${page.kind === "list" && inner >= 48 ? "Type to filter · ↑↓ Move · " : ""}Enter ${page.action} · Esc Back`;
         } else {
           const hints = wrap(row.help, Math.min(3, Math.max(1, capacity - 4)));
@@ -123,15 +123,15 @@ export async function showConfigPanel(ctx: ExtensionCommandContext, path: string
         try {
           if (cancel) { if (!page) { done(); return; } back(); }
           else if (!page) {
-            if (confirm || matchesKey(data, Key.right)) { edit(view.rows[selected]); }
-            else if (up || down) { selected = (selected + (up ? -1 : 1) + view.rows.length) % view.rows.length; }
+            if (confirm || matchesKey(data, Key.right)) edit(view.rows[selected]);
+            else if (up || down) selected = (selected + (up ? -1 : 1) + view.rows.length) % view.rows.length;
           } else if (page.kind === "list") {
-            if (confirm) { const item = page.list.getSelectedItem(); if (item) { page.choose(item.value); } }
-            else if (up || down || matchesKey(data, Key.pageUp) || matchesKey(data, Key.pageDown)) { page.list.handleInput(data); }
+            if (confirm) { const item = page.list.getSelectedItem(); if (item) page.choose(item.value); }
+            else if (up || down || matchesKey(data, Key.pageUp) || matchesKey(data, Key.pageDown)) page.list.handleInput(data);
             else { page.input.handleInput(data); page.filter(); }
           } else if (page.kind === "text") {
-            if (confirm) { page.submit(page.input.getValue().trim()); } else { page.input.handleInput(data); }
-          } else if (confirm) { back(); }
+            if (confirm) page.submit(page.input.getValue().trim()); else page.input.handleInput(data);
+          } else if (confirm) back();
         } catch (e) { notice = e instanceof Error ? e.message : "Could not save this setting."; error = true; }
         tui.requestRender();
       },
