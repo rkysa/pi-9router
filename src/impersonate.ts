@@ -35,7 +35,8 @@ export const hostOptionsFit: HostOptionsFit = true;
 const strings = (v: unknown): v is string[] => Array.isArray(v) && v.every(s => typeof s === "string");
 
 /**
- * Runtime guard for the host object: the peer range is "*" by Pi's convention, so a newer Pi may change this shape.
+ * Runtime guard for the host object: the peer range is "*" by Pi's convention (Pi docs/packages.md: host packages are
+ * peers with a "*" range), so it is deliberately not pinned, and a newer Pi may change this shape.
  * Rather than throwing on every turn, impersonation steps aside and Pi keeps its own prompt.
  */
 export function isPromptOptions(value: unknown): value is PromptOptions {

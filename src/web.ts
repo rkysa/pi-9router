@@ -233,6 +233,9 @@ async function discover(baseUrl: string, apiKey: string, kind: WebKind, options?
 /**
  * Try each discovered provider in order until one succeeds. One place owns the policy: honor `fallback: false`,
  * never let cancellation advance to another provider, and report every provider's failure together.
+ *
+ * Deliberately not status-aware: every failure moves on and no provider is retried. A 9router 401/403 cannot be told
+ * apart from an upstream provider's status passed through, and retrying a provider repeats a billed request.
  */
 async function withProviderFallback<T>(
   baseUrl: string,

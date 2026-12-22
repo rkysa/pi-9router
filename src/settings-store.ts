@@ -82,6 +82,8 @@ export class SettingsStore implements SettingsSource {
     mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 });
     const lock = `${this.path}.lock`;
     let fd: number;
+    // A leftover lock is never taken over automatically: two writers could both judge it stale and then race.
+    // The error names the file instead, so a person can remove it once no writer is running.
     try { fd = openSync(lock, "wx", 0o600); }
     catch (error) {
       if (hasCode(error, "EEXIST")) { throw new Error(`Settings are being edited. Retry; if no writer is running, remove the stale lock: ${lock}`); }
