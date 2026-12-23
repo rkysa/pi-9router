@@ -108,8 +108,10 @@ const defaultEnv: RenderEnv = {
 export function fill(text: string, values: Record<string, string>): string {
   const blocks = text.replace(/\{\{#(\w+)\}\}\n([^]*?)\{\{\/\1\}\}\n/g, (_m, name: string, body: string) => values[name] ? body : "");
   const filled = blocks.replace(/\{\{(\w+)\}\}/g, (m, name: string) => {
-    if (!(name in values)) { throw new Error(`Unknown impersonation placeholder ${m}`); }
-    return values[name];
+    // Own keys only: "constructor" or "toString" must not resolve through the prototype.
+    const value = Object.hasOwn(values, name) ? values[name] : undefined;
+    if (value === undefined) { throw new Error(`Unknown impersonation placeholder ${m}`); }
+    return value;
   });
   return filled.replace(/\n{3,}/g, "\n\n").trim();
 }

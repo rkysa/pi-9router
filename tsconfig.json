@@ -11,7 +11,8 @@
       "node"
     ],
     "verbatimModuleSyntax": true,
-    "erasableSyntaxOnly": true
+    "erasableSyntaxOnly": true,
+    "noUncheckedIndexedAccess": true
   },
   "include": [
     "scripts/**/*.ts",

@@ -8,6 +8,7 @@ import { registerImpersonation } from "../src/impersonate-command.ts";
 import { SettingsStore } from "../src/settings-store.ts";
 import { styles, validateSettings, type ImpersonateStyle, type RouterSettings } from "../src/settings.ts";
 import { loadBuildSystemPrompt } from "./pi-system-prompt.ts";
+import { nth } from "./helpers.ts";
 
 const buildSystemPrompt = await loadBuildSystemPrompt();
 
@@ -168,7 +169,7 @@ test("a custom system prompt is kept, with one warning per choice", async () => 
   const custom = () => ({ ...options(), customPrompt: "MINE" });
   for (let i = 0; i < 3; i++) assert.equal((turn(custom()) as PromptOptions).customPrompt, "MINE");
   const warnings = () => notes.filter(n => n.level === "warning");
-  assert.equal(warnings().length, 1); assert.match(warnings()[0].text, /Impersonation \(codex\) skipped: a custom system prompt is set/);
+  assert.equal(warnings().length, 1); assert.match(nth(warnings(), 0).text, /Impersonation \(codex\) skipped: a custom system prompt is set/);
   await run("claude"); turn(custom());
   assert.equal(warnings().length, 2, "a new choice warns again");
 });

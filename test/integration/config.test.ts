@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 import { RpcClient } from "@earendil-works/pi-coding-agent";
+import { nth } from "../helpers.ts";
 
 const codex = "cx/gpt-6.2-sol", openai = "openai/gpt-5.4-mini";
 
@@ -68,7 +69,7 @@ for (const native of [true, false]) {
       await wire(codex, false, "other"); await command("status", /This model: Not a routed chat model/);
       const ag = await wire("ag/probe", false); await command("set antigravity-prompt off", /Saved/);
       const unmodified = await wire("ag/probe", false);
-      assert.match(String(ag.messages[0].content), /running inside a coding agent harness/); assert.match(String(unmodified.messages[0].content), /running inside pi, a coding agent harness/);
+      assert.match(String(nth(ag.messages, 0).content), /running inside a coding agent harness/); assert.match(String(nth(unmodified.messages, 0).content), /running inside pi, a coding agent harness/);
       await command("set first-content-timeout 1s", /Saved/);
       if (native) {
         stall = true; const before = bodies.length; const events = await rpc.promptAndWait("Wait for the server.", undefined, 6500); stall = false;

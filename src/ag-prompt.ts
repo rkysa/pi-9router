@@ -21,13 +21,15 @@ function isBuiltinDocs(block: string): boolean {
   const lines = block.split("\n");
   if (lines.length !== DOCS_LINES.length) { return false; }
   return lines.every((line, index) => {
+    const expected = DOCS_LINES[index];
+    if (expected === undefined) { return false; }
     if (index >= 1 && index <= 3) {
       const suffix = index === 1 ? "/README.md" : index === 2 ? "/docs" : "/examples (extensions, custom tools, SDK)";
       const normalized = line.replaceAll("\\", "/");
-      return normalized.startsWith(DOCS_LINES[index]) &&
+      return normalized.startsWith(expected) &&
         normalized.includes("/@earendil-works/pi-coding-agent/") && normalized.endsWith(suffix);
     }
-    return line === DOCS_LINES[index];
+    return line === expected;
   });
 }
 

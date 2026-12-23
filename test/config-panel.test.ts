@@ -6,6 +6,7 @@ import { applyEdit, configRows } from "../src/config-options.ts";
 import { showConfigPanel } from "../src/config-panel.ts";
 import type { SelectedModel } from "../src/routing.ts";
 import type { RouterSettings } from "../src/settings.ts";
+import { nth } from "./helpers.ts";
 
 const model = { provider: "9router", api: "openai-completions", id: "cx/gpt-6.2-sol[1m]" };
 const esc = "\x1b", enter = "\r", down = "\x1b[B", up = "\x1b[A";
@@ -63,7 +64,7 @@ test("resizing a scrolled model picker keeps the same visible selection", async 
     keys(down, down, down, enter, ...Array(15).fill(down));
     const match = /→ (model-\d+)/.exec(screen()); assert.ok(match);
     rows(16); assert.ok(screen(52).includes(`→ ${match[1]} `));
-    keys(enter); assert.ok(screen().includes(match[1])); keys(esc, esc);
+    keys(enter); assert.ok(screen().includes(nth(match, 1))); keys(esc, esc);
   });
 });
 
